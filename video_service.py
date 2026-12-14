@@ -1,3 +1,4 @@
+import math
 import os
 import shutil
 import uuid
@@ -15,6 +16,12 @@ ALLOWED_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv"]
 
 
 def save_uploaded_video(file: UploadFile):
+
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file must have a filename."
+        )
 
     extension = os.path.splitext(file.filename)[1].lower()
 
@@ -57,10 +64,11 @@ def process_uploaded_video(filename):
     cap = cv2.VideoCapture(input_path)
 
     if not cap.isOpened():
+        cap.release()
         raise ValueError("Unable to open video.")
 
     fps = cap.get(cv2.CAP_PROP_FPS)
-    if not fps or fps <= 0:
+    if not fps or math.isnan(fps) or fps <= 0:
         fps = 25
 
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -69,13 +77,7 @@ def process_uploaded_video(filename):
     output_filename = f"processed_{uuid.uuid4().hex}.mp4"
     output_path = os.path.join(OUTPUT_DIR, output_filename)
 
-    writer = cv2.VideoWriter(
-        output_path,
-        cv2.VideoWriter_fourcc(*"mp4v"),
-        fps,
-        (width, height)
-    )
-
+    writer = None
     frame_count = 0
     detection_count = 0
 
@@ -86,6 +88,24 @@ def process_uploaded_video(filename):
 
             if not ret:
                 break
+
+            if writer is None:
+                if width <= 0 or height <= 0:
+                    height, width = frame.shape[:2]
+
+                writer = cv2.VideoWriter(
+                    output_path,
+                    cv2.VideoWriter_fourcc(*"mp4v"),
+                    fps,
+                    (width, height)
+                )
+
+                if not writer.isOpened():
+                    writer.release()
+                    writer = None
+                    if os.path.isfile(output_path):
+                        os.remove(output_path)
+                    raise RuntimeError("Unable to initialize video writer.")
 
             detections = detect_frame(frame)
 
@@ -125,7 +145,13 @@ def process_uploaded_video(filename):
 
     finally:
         cap.release()
-        writer.release()
+        if writer is not None:
+            writer.release()
+
+    if frame_count == 0:
+        if os.path.isfile(output_path):
+            os.remove(output_path)
+        raise ValueError("No frames could be read from the video.")
 
     return {
         "message": "Video processing completed!",

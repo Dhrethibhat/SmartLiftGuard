@@ -119,6 +119,11 @@ def process_video(filename: str):
             status_code=400,
             detail=str(error)
         )
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
 
 
 # 7. VIEW PROCESSED VIDEO

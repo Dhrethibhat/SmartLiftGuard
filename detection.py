@@ -62,6 +62,8 @@ def detect_frame(frame):
         return all_detections
 
     # 1. Detect and track people
+    person_detected = False
+
     if person_model is not None:
 
         try:
@@ -86,6 +88,7 @@ def detect_frame(frame):
                     if box.id is not None:
                         track_id = int(box.id[0])
 
+                    person_detected = True
                     all_detections.append({
                         "model": "person",
                         "class_name": "person",
@@ -96,6 +99,10 @@ def detect_frame(frame):
 
         except Exception as error:
             print(f"Person tracking error: {error}")
+
+    # Skip attribute models when person detection is active and no person is present
+    if person_model is not None and not person_detected:
+        return all_detections
 
     # 2. Detect IDs, badges, uniforms and wheelchairs
     for model_name, model in models.items():

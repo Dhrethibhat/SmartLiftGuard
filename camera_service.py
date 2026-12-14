@@ -17,15 +17,20 @@ def generate_camera_frames():
 
     global camera
 
-    camera = cv2.VideoCapture(0)
-
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-
-    if not camera.isOpened():
+    if camera is not None:
         camera.release()
         camera = None
+
+    cap = cv2.VideoCapture(0)
+
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+
+    if not cap.isOpened():
+        cap.release()
         raise RuntimeError("Unable to access webcam.")
+
+    camera = cap
 
     frame_count = 0
     cached_detections = []
@@ -33,9 +38,9 @@ def generate_camera_frames():
 
     try:
 
-        while camera is not None and camera.isOpened():
+        while camera is cap and cap.isOpened():
 
-            success, frame = camera.read()
+            success, frame = cap.read()
 
             if not success:
                 break
@@ -176,8 +181,8 @@ def generate_camera_frames():
 
     finally:
 
-        if camera is not None:
-            camera.release()
+        cap.release()
+        if camera is cap:
             camera = None
 
 
