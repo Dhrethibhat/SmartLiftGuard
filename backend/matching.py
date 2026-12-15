@@ -25,13 +25,13 @@ def calculate_overlap(person_box, object_box):
 def match_detections_to_people(detections):
 
     people = [
-        detection for detection in detections
-        if detection["model"] == "person"
+        d for d in detections
+        if d["model"] == "person"
     ]
 
     other_detections = [
-        detection for detection in detections
-        if detection["model"] != "person"
+        d for d in detections
+        if d["model"] != "person"
     ]
 
     matched_people = []
@@ -41,7 +41,7 @@ def match_detections_to_people(detections):
         person_box = person["box"]
 
         person_data = {
-            "track_id": person["track_id"],
+            "track_id": person.get("track_id"),
             "person_box": person_box,
             "student_id": False,
             "lecturer_id": False,
@@ -49,46 +49,84 @@ def match_detections_to_people(detections):
             "uniform": False,
             "third_year": False,
             "wheelchair": False,
-            "matched_detections": []
+            "matched_detections": [],
+            "authorized": False,
+            "authorized_person_accompanying": False
         }
 
         for detection in other_detections:
 
             model_name = detection["model"]
-            object_box = detection["box"]
+            class_name = detection["class_name"].lower()
 
             overlap = calculate_overlap(
                 person_box,
-                object_box
+                detection["box"]
             )
 
-            # ID cards and uniforms should substantially
-            # overlap the corresponding person's bounding box.
+            # Matching thresholds
             if model_name in [
                 "student_id",
                 "lecturer_id",
-                "badge",
+                "badge"
+            ]:
+                matched = overlap >= 0.2
+
+            elif model_name in [
                 "uniform",
                 "third_year"
             ]:
-
                 matched = overlap >= 0.5
 
             elif model_name == "wheelchair":
-
                 matched = overlap >= 0.1
 
             else:
                 matched = False
 
-            if matched:
+            if not matched:
+                continue
 
-                person_data[model_name] = True
+            # Validate model classes.
 
-                person_data["matched_detections"].append(
-                    detection
-                )
+            if model_name == "lecturer_id":
+
+                if class_name != "lecturer":
+                    continue
+
+            elif model_name == "student_id":
+
+                if class_name != "red_idcard":
+                    continue
+
+            elif model_name == "badge":
+
+                if class_name != "hod_badge":
+                    continue
+
+            person_data[model_name] = True
+
+            person_data["matched_detections"].append(
+                detection
+            )
+
+        # Lecturer or authorized HOD badge.
+        if (
+            person_data["lecturer_id"]
+            or person_data["badge"]
+        ):
+            person_data["authorized"] = True
 
         matched_people.append(person_data)
+
+    return matched_people
+
+
+def apply_group_permission(matched_people):
+
+    # Do not automatically authorize other people.
+    for person in matched_people:
+
+        person["authorized_person_accompanying"] = False
 
     return matched_people

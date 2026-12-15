@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Lift Guard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header class="header">
+
+    <div class="brand">
+        <div class="logo">🛡️</div>
+        <div>
+            <h1>Smart Lift Guard</h1>
+            <p>AI-Powered Lift Access Control</p>
+        </div>
+    </div>
+
+    <div class="tagline">
+        Secure <span>•</span> Smart <span>•</span> Automated
+    </div>
+
+    <div class="header-info">
+        <span id="date"></span>
+        <span id="clock"></span>
+        <span class="online">● System Online</span>
+    </div>
+
+</header>
+
+
+<div class="layout">
+
+    <!-- SIDEBAR -->
+
+    <aside class="sidebar">
+
+        <nav>
+            <a class="active" href="#dashboard">🏠 Dashboard</a>
+            <a href="#history">◷ Detection History</a>
+            <a href="#settings">⚙ Settings</a>
+            <a href="#about">ⓘ About</a>
+        </nav>
+
+        <div class="college-card">
+            <img
+                src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQbOPB586hAFm0RssvSWq5fzbJo34g7r3I1JOxCA72wcQ&s=10"
+                alt="College Lift Security System"
+                class="college-photo"
+            >
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN DASHBOARD -->
+
+    <main class="dashboard" id="dashboard">
+
+
+        <!-- RECORDED VIDEO -->
+
+        <section class="card camera">
+
+            <div class="section-title">
+                <h3>🎥 Recorded Video Analysis</h3>
+                <span class="live">● YOLO Ready</span>
+            </div>
+
+
+            <!-- VIDEO PLAYER -->
+
+            <div class="camera-screen">
+
+                <div class="camera-message" id="cameraMessage">
+
+                    <div class="camera-icon">📹</div>
+
+                    <h3>Recorded Video Preview</h3>
+
+                    <p>Upload a video to start detection</p>
+
+                </div>
+
+
+                <video
+                    id="processedVideo"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    style="display: none;"
+                >
+                    Your browser does not support video playback.
+                </video>
+
+            </div>
+
+
+            <!-- VIDEO UPLOAD -->
+
+            <div class="video-upload">
+
+                <h3>Select Recorded Video</h3>
+
+                <input
+                    type="file"
+                    id="videoFile"
+                    accept=".mp4,.avi,.mov,.mkv,video/*"
+                >
+
+                <div class="video-actions">
+
+                    <button id="uploadButton">
+                        📤 Upload Video
+                    </button>
+
+                    <button id="processButton" disabled>
+                        ▶ Process Video
+                    </button>
+
+                </div>
+
+                <p id="videoStatus" class="video-status">
+                    Waiting for video selection...
+                </p>
+
+            </div>
+
+
+            <!-- STATISTICS -->
+
+            <div class="video-stats">
+
+                <div>
+                    <strong id="framesProcessed">0</strong>
+                    <span>Frames Processed</span>
+                </div>
+
+                <div>
+                    <strong id="detectionsFound">0</strong>
+                    <span>Detections Found</span>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ACCESS RESULTS -->
+
+        <section class="card access-results" id="accessResults" style="display: none;">
+
+            <div class="section-title">
+                <h3>🔐 Access Detection Results</h3>
+            </div>
+
+            <div id="accessResultsBody">
+                No results available.
+            </div>
+
+        </section>
+
+
+        <!-- RIGHT SECTION -->
+
+        <section class="right-section">
+
+            <div class="access-card">
+
+                <div class="check-icon" id="checkIcon">✓</div>
+
+                <div>
+                    <h2 id="accessTitle">ACCESS MONITORING</h2>
+                    <p id="accessMessage">Waiting for video analysis</p>
+                </div>
+
+            </div>
+
+
+            <!-- DETECTED PERSONS -->
+
+            <div class="card persons">
+
+                <div class="section-title">
+                    <h3>👥 Detected Persons</h3>
+                    <strong id="total">0</strong>
+                </div>
+
+                <div class="person">
+                    <span class="dot blue"></span>
+                    <span>Lecturer</span>
+                    <b id="lecturerCount">0</b>
+                </div>
+
+                <div class="person">
+                    <span class="dot white"></span>
+                    <span>HOD / Principal</span>
+                    <b id="authorizedCount">0</b>
+                </div>
+
+                <div class="person">
+                    <span class="dot red"></span>
+                    <span>Student ID</span>
+                    <b id="studentCount">0</b>
+                </div>
+
+                <div class="person">
+                    <span class="dot green"></span>
+                    <span>No ID detected</span>
+                    <b id="noIdCount">0</b>
+                </div>
+
+                <div class="authorization">
+                    Access decisions are generated from YOLO detection results.
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- DETECTION HISTORY -->
+
+        <section class="card history" id="history">
+
+            <div class="section-title">
+                <h3>◷ Detection History</h3>
+            </div>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Decision</th>
+                            <th>Detected Person</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="historyBody">
+
+                        <tr>
+                            <td colspan="4">
+                                No detection history available.
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- SYSTEM STATUS -->
+
+        <section class="card system" id="settings">
+
+            <div class="section-title">
+                <h3>⌁ System Status</h3>
+            </div>
+
+            <div class="status">
+                <span>🟢</span>
+                Video Processing
+                <b id="videoSystemStatus">Standby</b>
+            </div>
+
+            <div class="status">
+                <span>🟢</span>
+                YOLO Models
+                <b>Ready</b>
+            </div>
+
+            <div class="status">
+                <span>🟢</span>
+                Database
+                <b>Connected</b>
+            </div>
+
+            <div class="status">
+                <span>🟢</span>
+                Siren Logic
+                <b>Ready</b>
+            </div>
+
+        </section>
+
+
+        <!-- ABOUT -->
+
+        <section class="about" id="about">
+
+            <div class="shield">🛡️</div>
+
+            <div>
+                <h2>Smart Lift Guard</h2>
+                <p>Smarter Security<br>for a Safer Campus</p>
+            </div>
+
+        </section>
+
+    </main>
+
+</div>
+
+
+<script src="script.js"></script>
+
+</body>
+</html>

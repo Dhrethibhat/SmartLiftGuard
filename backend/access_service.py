@@ -10,8 +10,6 @@ def process_access(
     wheelchair_detected=False,
     authorized_person_accompanying=False
 ):
-
-    # Check both uniform models separately
     any_uniform_detected = (
         uniform_detected or third_year_detected
     )
@@ -41,13 +39,16 @@ def process_access(
         "uniform_detected": uniform_detected,
         "third_year_detected": third_year_detected,
         "wheelchair_detected": wheelchair_detected,
+        "authorized_person_accompanying": authorized_person_accompanying,
         "access_decision": access_decision,
         "siren_status": siren_status
     }
 
 
-def process_matched_person(person_data):
-
+def process_matched_person(
+    person_data,
+    authorized_person_accompanying=False
+):
     id_type = None
 
     if person_data.get("lecturer_id"):
@@ -65,5 +66,5 @@ def process_matched_person(person_data):
         uniform_detected=person_data.get("uniform", False),
         third_year_detected=person_data.get("third_year", False),
         wheelchair_detected=person_data.get("wheelchair", False),
-        authorized_person_accompanying=False
+        authorized_person_accompanying=authorized_person_accompanying
     )
