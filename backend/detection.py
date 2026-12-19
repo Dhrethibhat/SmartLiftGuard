@@ -49,7 +49,7 @@ def load_models():
 
     return models
 
-def detect_model(model_name, frame, offset_x=0, offset_y=0, conf=0.5):
+def detect_model(model_name, frame, offset_x=0, offset_y=0, conf=0.5, imgsz=640):
 
     detections = []
 
@@ -63,6 +63,7 @@ def detect_model(model_name, frame, offset_x=0, offset_y=0, conf=0.5):
         results = model.predict(
             source=frame,
             conf=conf,
+            imgsz=imgsz,
             verbose=False
 )
 
@@ -115,6 +116,7 @@ def detect_frame(frame):
             source=frame,
             conf=0.5,
             classes=[0],
+            imgsz=480,
             persist=True,
             tracker="bytetrack.yaml",
             verbose=False
@@ -172,7 +174,8 @@ def detect_frame(frame):
 
     wheelchair_detections = detect_model(
         "wheelchair",
-        frame
+        frame,
+        imgsz=480
     )
 
     wheelchair_detections = [
@@ -181,6 +184,16 @@ def detect_frame(frame):
     ]
 
     all_detections.extend(wheelchair_detections)
+
+    # Check once if badge model actually supports hod_badge
+    badge_model = models.get("badge")
+    has_hod_badge_class = (
+        badge_model is not None
+        and any(
+            str(name).lower() == "hod_badge"
+            for name in badge_model.names.values()
+        )
+    )
 
     # STEP 3: Process each person.
 
@@ -193,13 +206,21 @@ def detect_frame(frame):
         if person_crop.size == 0:
             continue
 
+        # Upper-body crop (chest/neck area) for ID cards & badges
+        upper_y2 = y1 + max(1, int((y2 - y1) * 0.72))
+        upper_crop = frame[y1:upper_y2, x1:x2]
+        if upper_crop.size == 0:
+            upper_crop = person_crop
+
         # STEP 4: Lecturer ID has first priority.
 
         lecturer_detections = detect_model(
             "lecturer_id",
-            person_crop,
+            upper_crop,
             x1,
-            y1
+            y1,
+            conf=0.55,
+            imgsz=480
         )
 
         lecturer_detections = [
@@ -216,30 +237,34 @@ def detect_frame(frame):
         # Generic 'batch' detections are NOT authorized.
         # Only a specifically trained hod_badge class counts.
 
-        badge_detections = detect_model(
-            "badge",
-            person_crop,
-            x1,
-            y1
-        )
+        if has_hod_badge_class:
+            badge_detections = detect_model(
+                "badge",
+                upper_crop,
+                x1,
+                y1,
+                conf=0.55,
+                imgsz=480
+            )
 
-        badge_detections = [
-            d for d in badge_detections
-            if d["class_name"].lower() == "hod_badge"
-        ]
+            badge_detections = [
+                d for d in badge_detections
+                if d["class_name"].lower() == "hod_badge"
+            ]
 
-        all_detections.extend(badge_detections)
+            all_detections.extend(badge_detections)
 
-        if badge_detections:
-            continue
+            if badge_detections:
+                continue
 
         # STEP 6: Check Student ID.
 
         student_id_detections = detect_model(
             "student_id",
-            person_crop,
+            upper_crop,
             x1,
-            y1
+            y1,
+            imgsz=480
         )
 
         student_id_detections = [
@@ -255,7 +280,8 @@ def detect_frame(frame):
             "uniform",
             person_crop,
             x1,
-            y1
+            y1,
+            imgsz=320
         )
 
         all_detections.extend(uniform_detections)
@@ -264,7 +290,8 @@ def detect_frame(frame):
             "third_year",
             person_crop,
             x1,
-            y1
+            y1,
+            imgsz=320
         )
 
         all_detections.extend(third_year_detections)

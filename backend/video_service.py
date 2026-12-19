@@ -23,9 +23,10 @@ ALLOWED_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv"]
 LABEL_NAMES = {
     "person": "Person",
     "lecturer": "Lecturer ID",
-    "Red_idcard": "Student ID",
+    "red_idcard": "Student ID",
     "unlabeled": "Unrecognized ID",
     "batch": "Badge",
+    "hod_badge": "HOD Badge",
     "first_year": "1st Year Uniform",
     "second_year": "2nd Year Uniform",
     "third_year": "3rd Year Uniform",
@@ -105,7 +106,7 @@ def draw_detection_boxes(frame, detections):
         confidence = detection["confidence"]
 
         display_name = LABEL_NAMES.get(
-            class_name,
+            class_name.lower(),
             class_name.replace("_", " ").title()
         )
 

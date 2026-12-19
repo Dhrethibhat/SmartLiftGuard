@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi.responses import FileResponse, StreamingResponse
 import os
 
-from camera_service import generate_camera_frames, stop_camera
+from camera_service import generate_camera_frames, stop_camera, get_live_status
 from database import get_all_detections
 from access_service import process_access
 from video_service import (
@@ -168,3 +168,11 @@ def stop_live_camera():
     return {
         "message": "Camera stopped successfully"
     }
+
+
+# 10. LIVE CAMERA STATUS
+
+@router.get("/live-status")
+def live_camera_status():
+
+    return get_live_status()

@@ -11,7 +11,55 @@ const processButton = document.getElementById("processButton");
 
 const videoStatus = document.getElementById("videoStatus");
 const processedVideo = document.getElementById("processedVideo");
+const liveCameraFeed = document.getElementById("liveCameraFeed");
+const startLiveButton = document.getElementById("startLiveButton");
+const stopLiveButton = document.getElementById("stopLiveButton");
 const cameraMessage = document.getElementById("cameraMessage");
+
+let liveStatusInterval = null;
+let audioCtx = null;
+let lastSirenBeepAt = 0;
+
+function ensureAudioContext() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+        return null;
+    }
+    if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+    }
+    return audioCtx;
+}
+
+function playSirenBeep() {
+    const nowMs = Date.now();
+    if (nowMs - lastSirenBeepAt < 1800) {
+        return;
+    }
+    lastSirenBeepAt = nowMs;
+
+    const ctx = ensureAudioContext();
+    if (!ctx) {
+        return;
+    }
+
+    const start = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1200, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
+    gain.gain.setValueAtTime(0.22, start + 0.65);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.72);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.73);
+}
 
 const accessResults = document.getElementById("accessResults");
 const accessResultsBody = document.getElementById("accessResultsBody");
@@ -264,6 +312,8 @@ function displayAccessResults(results) {
 
         checkIcon.textContent = "!";
 
+        playSirenBeep();
+
     } else {
 
         accessTitle.textContent = "ACCESS ALLOWED";
@@ -371,6 +421,8 @@ processButton.addEventListener("click", async function () {
 
         processedVideo.src = videoURL;
 
+        liveCameraFeed.style.display = "none";
+        liveCameraFeed.removeAttribute("src");
         processedVideo.style.display = "block";
 
         cameraMessage.style.display = "none";
@@ -413,6 +465,92 @@ processButton.addEventListener("click", async function () {
     }
 
 });
+
+
+// LIVE CAMERA
+
+async function pollLiveStatus() {
+
+    try {
+
+        const response = await fetch(`${API_BASE}/live-status`);
+
+        if (!response.ok) {
+            return;
+        }
+
+        const data = await response.json();
+
+        if (!data.active) {
+            return;
+        }
+
+        if (Array.isArray(data.people) && data.people.length > 0) {
+
+            displayAccessResults(data.people);
+
+        } else {
+
+            document.getElementById("accessTitle").textContent = "ACCESS MONITORING";
+            document.getElementById("accessMessage").textContent = "Live camera active - scanning...";
+            document.getElementById("checkIcon").textContent = "✓";
+        }
+
+    } catch (error) {
+        // Ignore transient polling errors while stream is starting
+    }
+}
+
+if (startLiveButton && stopLiveButton) {
+
+    startLiveButton.addEventListener("click", function () {
+
+        ensureAudioContext();
+
+        processedVideo.pause();
+        processedVideo.style.display = "none";
+        cameraMessage.style.display = "none";
+
+        liveCameraFeed.src = `${API_BASE}/live-camera?t=${Date.now()}`;
+        liveCameraFeed.style.display = "block";
+
+        startLiveButton.disabled = true;
+        stopLiveButton.disabled = false;
+
+        document.getElementById("videoSystemStatus").textContent = "Live Camera";
+        videoStatus.textContent = "Live webcam active. Detecting lecturer / student...";
+
+        if (liveStatusInterval) {
+            clearInterval(liveStatusInterval);
+        }
+
+        liveStatusInterval = setInterval(pollLiveStatus, 1000);
+    });
+
+    stopLiveButton.addEventListener("click", async function () {
+
+        if (liveStatusInterval) {
+            clearInterval(liveStatusInterval);
+            liveStatusInterval = null;
+        }
+
+        liveCameraFeed.removeAttribute("src");
+        liveCameraFeed.style.display = "none";
+        cameraMessage.style.display = "block";
+
+        startLiveButton.disabled = false;
+        stopLiveButton.disabled = true;
+
+        try {
+            await fetch(`${API_BASE}/stop-camera`, { method: "POST" });
+        } catch (error) {
+            // Ignore network errors on stop
+        }
+
+        document.getElementById("videoSystemStatus").textContent = "Standby";
+        videoStatus.textContent = "Live camera stopped.";
+    });
+}
 
 
 // OLD DEMO BUTTON
