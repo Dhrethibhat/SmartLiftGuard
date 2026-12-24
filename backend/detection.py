@@ -1,299 +1,295 @@
-from ultralytics import YOLO
+"""Student-only YOLO detection pipeline with wheelchair exemption."""
+
 import os
+import time
+from typing import Any, Optional
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_DIR = os.path.join(BASE_DIR, "models")
+import cv2
+import numpy as np
+from ultralytics import YOLO
 
-models = {}
-person_model = None
-
-MODEL_FILES = {
-    "student_id": "student_id.pt",
-    "lecturer_id": "lecturer_id.pt",
-    "badge": "badge.pt",
-    "uniform": "uniform.pt",
-    "third_year": "third_year.pt",
-    "wheelchair": "wheelchair.pt"
-}
+from config import MODEL_CONFIG, MODEL_DIR, RULES_CONFIG
+from matching import is_student_exempt
 
 
-def load_models():
+models: dict[str, Any] = {}
+model_errors: dict[str, str] = {}
 
-    global person_model
 
-    models.clear()
+def _resolve_model_path(pt_filename: str) -> str:
+    """Resolve optional ONNX/OpenVINO path if enabled, falling back to .pt."""
+    pt_path = os.path.join(MODEL_DIR, pt_filename)
+    if not MODEL_CONFIG.use_optimized_cpu_weights:
+        return pt_path
+
+    stem, _ = os.path.splitext(pt_path)
+    if MODEL_CONFIG.optimized_format == "onnx":
+        opt_path = f"{stem}.onnx"
+    else:
+        opt_path = f"{stem}_openvino_model"
+
+    if os.path.exists(opt_path):
+        return opt_path
+    return pt_path
+
+
+def _load_single_model(key: str, filename: str) -> None:
+    """Load one YOLO model and record any missing/load error without crashing."""
+    pt_path = os.path.join(MODEL_DIR, filename)
+    resolved_path = _resolve_model_path(filename)
+
+    if not os.path.exists(resolved_path) and not os.path.exists(pt_path):
+        msg = f"Missing model file: {pt_path}"
+        model_errors[key] = msg
+        print(msg)
+        return
 
     try:
-        person_model = YOLO("yolov8n.pt")
-        print("Person detection model loaded successfully!")
-
+        models[key] = YOLO(resolved_path, task="detect")
+        print(f"{key} model loaded successfully from {os.path.basename(resolved_path)}!")
     except Exception as error:
-        person_model = None
-        print(f"Person model loading error: {error}")
-
-    for name, filename in MODEL_FILES.items():
-
-        model_path = os.path.join(MODEL_DIR, filename)
-
-        if os.path.exists(model_path):
-
+        if resolved_path != pt_path and os.path.exists(pt_path):
             try:
-                models[name] = YOLO(model_path)
-                print(f"{name} model loaded successfully!")
+                models[key] = YOLO(pt_path, task="detect")
+                print(f"{key} model loaded via .pt fallback!")
+                return
+            except Exception as fallback_err:
+                error = fallback_err
+        msg = f"Error loading {key} model: {error}"
+        model_errors[key] = msg
+        print(msg)
 
-            except Exception as error:
-                print(f"Error loading {name} model: {error}")
 
-        else:
-            print(f"{name} model not added yet.")
+def warmup_models() -> None:
+    """Warm up all loaded models once at startup with a dummy frame."""
+    dummy = np.zeros((MODEL_CONFIG.imgsz, MODEL_CONFIG.imgsz, 3), dtype=np.uint8)
+    for key, model in models.items():
+        try:
+            model.predict(source=dummy, imgsz=MODEL_CONFIG.imgsz, verbose=False)
+        except Exception as error:
+            print(f"Warmup warning for {key}: {error}")
 
+
+def load_models() -> dict[str, Any]:
+    """Load only the active student-mode models (uniform, student_id, wheelchair) and warm up."""
+    models.clear()
+    model_errors.clear()
+
+    if MODEL_CONFIG.combined_student_model:
+        _load_single_model("student_combined", MODEL_CONFIG.combined_student_model)
+    else:
+        _load_single_model("uniform", MODEL_CONFIG.uniform_model)
+        _load_single_model("student_id", MODEL_CONFIG.student_id_model)
+
+    _load_single_model("wheelchair", MODEL_CONFIG.wheelchair_model)
+    warmup_models()
     return models
 
-def detect_model(model_name, frame, offset_x=0, offset_y=0, conf=0.5, imgsz=640):
 
-    detections = []
+def get_model_status() -> dict[str, Any]:
+    """Return loaded model names and any missing/load errors for the dashboard."""
+    return {
+        "loaded_models": list(models.keys()),
+        "errors": dict(model_errors),
+        "healthy": len(model_errors) == 0 and len(models) > 0,
+    }
 
-    model = models.get(model_name)
 
+def _predict_boxes(
+    model_key: str,
+    frame: np.ndarray,
+    conf: float,
+    accepted_classes: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    """Run a single YOLO model on `frame` and filter to `accepted_classes`."""
+    detections: list[dict[str, Any]] = []
+    model = models.get(model_key)
     if model is None:
         return detections
 
     try:
-
         results = model.predict(
             source=frame,
             conf=conf,
-            imgsz=imgsz,
-            verbose=False
-)
-
+            imgsz=MODEL_CONFIG.imgsz,
+            verbose=False,
+        )
         for result in results:
-
             if result.boxes is None:
                 continue
-
             for box in result.boxes:
-
                 class_id = int(box.cls[0])
                 confidence = float(box.conf[0])
-                class_name = model.names[class_id]
-
-                x1, y1, x2, y2 = box.xyxy[0].tolist()
-
+                class_name = str(model.names[class_id])
+                if accepted_classes and class_name.lower() not in accepted_classes:
+                    continue
                 detections.append({
-                    "model": model_name,
+                    "model": model_key,
                     "class_name": class_name,
                     "confidence": round(confidence, 3),
-                    "track_id": None,
-                    "box": [
-                        x1 + offset_x,
-                        y1 + offset_y,
-                        x2 + offset_x,
-                        y2 + offset_y
-                    ]
+                    "box": [float(v) for v in box.xyxy[0].tolist()],
                 })
-
     except Exception as error:
-        print(f"Detection error in {model_name}: {error}")
+        print(f"Detection error in {model_key}: {error}")
 
     return detections
 
 
-def detect_frame(frame):
+def detect_frame(
+    frame: Optional[np.ndarray],
+    frame_index: int = 0,
+) -> dict[str, Any]:
+    """Run student-only detection with wheelchair exemption on one frame.
 
-    all_detections = []
+    Order per inferred frame:
+      1. uniform.pt (or combined 2-class model) on full frame; early exit if uniform found.
+      2. Otherwise student_id.pt every `student_id_frame_skip` frames.
+      3. Only if >=1 student detected, run wheelchair.pt and mark overlapping students exempt.
+    """
+    t0 = time.perf_counter()
 
-    if frame is None or person_model is None:
-        return all_detections
+    if frame is None:
+        return {
+            "students": [],
+            "wheelchairs": [],
+            "non_exempt_count": 0,
+            "exempt_count": 0,
+            "has_non_exempt_student": False,
+            "latency_ms": 0.0,
+        }
 
-    height, width = frame.shape[:2]
+    student_detections: list[dict[str, Any]] = []
 
-    # STEP 1: Detect and track people.
-
-    try:
-
-        results = person_model.track(
-            source=frame,
-            conf=0.5,
-            classes=[0],
-            imgsz=480,
-            persist=True,
-            tracker="bytetrack.yaml",
-            verbose=False
+    if "student_combined" in models:
+        combined = _predict_boxes(
+            "student_combined",
+            frame,
+            conf=min(MODEL_CONFIG.uniform_conf, MODEL_CONFIG.student_id_conf),
+            accepted_classes=MODEL_CONFIG.uniform_classes + MODEL_CONFIG.student_id_classes,
         )
-
-    except Exception as error:
-
-        print(f"Person tracking error: {error}")
-        return all_detections
-
-    people = []
-
-    for result in results:
-
-        if result.boxes is None:
-            continue
-
-        for box in result.boxes:
-
-            x1, y1, x2, y2 = map(
-                int,
-                box.xyxy[0].tolist()
+        for det in combined:
+            cname = det["class_name"].lower()
+            threshold = (
+                MODEL_CONFIG.student_id_conf
+                if cname in MODEL_CONFIG.student_id_classes
+                else MODEL_CONFIG.uniform_conf
             )
-
-            x1 = max(0, x1)
-            y1 = max(0, y1)
-            x2 = min(width, x2)
-            y2 = min(height, y2)
-
-            if x2 <= x1 or y2 <= y1:
-                continue
-
-            track_id = None
-
-            if box.id is not None:
-                track_id = int(box.id[0])
-
-            all_detections.append({
-                "model": "person",
-                "class_name": "person",
-                "confidence": round(float(box.conf[0]), 3),
-                "track_id": track_id,
-                "box": [x1, y1, x2, y2]
-            })
-
-            people.append({
-                "box": [x1, y1, x2, y2],
-                "track_id": track_id
-            })
-
-    if not people:
-        return all_detections
-
-    # STEP 2: Detect wheelchair in the full frame.
-
-    wheelchair_detections = detect_model(
-        "wheelchair",
-        frame,
-        imgsz=480
-    )
-
-    wheelchair_detections = [
-        d for d in wheelchair_detections
-        if d["class_name"].lower() == "wheelchair"
-    ]
-
-    all_detections.extend(wheelchair_detections)
-
-    # Check once if badge model actually supports hod_badge
-    badge_model = models.get("badge")
-    has_hod_badge_class = (
-        badge_model is not None
-        and any(
-            str(name).lower() == "hod_badge"
-            for name in badge_model.names.values()
-        )
-    )
-
-    # STEP 3: Process each person.
-
-    for person in people:
-
-        x1, y1, x2, y2 = person["box"]
-
-        person_crop = frame[y1:y2, x1:x2]
-
-        if person_crop.size == 0:
-            continue
-
-        # Upper-body crop (chest/neck area) for ID cards & badges
-        upper_y2 = y1 + max(1, int((y2 - y1) * 0.72))
-        upper_crop = frame[y1:upper_y2, x1:x2]
-        if upper_crop.size == 0:
-            upper_crop = person_crop
-
-        # STEP 4: Lecturer ID has first priority.
-
-        lecturer_detections = detect_model(
-            "lecturer_id",
-            upper_crop,
-            x1,
-            y1,
-            conf=0.55,
-            imgsz=480
-        )
-
-        lecturer_detections = [
-            d for d in lecturer_detections
-            if d["class_name"].lower() == "lecturer"
-        ]
-
-        all_detections.extend(lecturer_detections)
-
-        if lecturer_detections:
-            continue
-
-        # STEP 5: HOD badge has second priority.
-        # Generic 'batch' detections are NOT authorized.
-        # Only a specifically trained hod_badge class counts.
-
-        if has_hod_badge_class:
-            badge_detections = detect_model(
-                "badge",
-                upper_crop,
-                x1,
-                y1,
-                conf=0.55,
-                imgsz=480
-            )
-
-            badge_detections = [
-                d for d in badge_detections
-                if d["class_name"].lower() == "hod_badge"
-            ]
-
-            all_detections.extend(badge_detections)
-
-            if badge_detections:
-                continue
-
-        # STEP 6: Check Student ID.
-
-        student_id_detections = detect_model(
-            "student_id",
-            upper_crop,
-            x1,
-            y1,
-            imgsz=480
-        )
-
-        student_id_detections = [
-            d for d in student_id_detections
-            if d["class_name"].lower() == "red_idcard"
-        ]
-
-        all_detections.extend(student_id_detections)
-
-        # STEP 7: Check uniforms.
-
-        uniform_detections = detect_model(
+            if det["confidence"] >= threshold:
+                student_detections.append(det)
+    else:
+        # 1a. Uniform first (fast early exit if student uniform detected)
+        uniform_dets = _predict_boxes(
             "uniform",
-            person_crop,
-            x1,
-            y1,
-            imgsz=320
+            frame,
+            conf=MODEL_CONFIG.uniform_conf,
+            accepted_classes=MODEL_CONFIG.uniform_classes,
+        )
+        student_detections.extend(uniform_dets)
+
+        # 1b. Student ID only if no uniform detected, and only every Nth inferred frame
+        if not student_detections and (
+            MODEL_CONFIG.student_id_frame_skip <= 1
+            or frame_index % MODEL_CONFIG.student_id_frame_skip == 0
+        ):
+            id_dets = _predict_boxes(
+                "student_id",
+                frame,
+                conf=MODEL_CONFIG.student_id_conf,
+                accepted_classes=MODEL_CONFIG.student_id_classes,
+            )
+            student_detections.extend(id_dets)
+
+    # 1c. Only run wheelchair.pt if at least one student was detected
+    wheelchair_detections: list[dict[str, Any]] = []
+    if student_detections:
+        wheelchair_detections = _predict_boxes(
+            "wheelchair",
+            frame,
+            conf=MODEL_CONFIG.wheelchair_conf,
+            accepted_classes=MODEL_CONFIG.wheelchair_classes,
         )
 
-        all_detections.extend(uniform_detections)
+    wheelchair_boxes = [wc["box"] for wc in wheelchair_detections]
 
-        third_year_detections = detect_model(
-            "third_year",
-            person_crop,
-            x1,
-            y1,
-            imgsz=320
+    # 1d. Mark each student as EXEMPT or non-exempt independently
+    non_exempt_count = 0
+    exempt_count = 0
+    for student in student_detections:
+        exempt = is_student_exempt(
+            student["box"],
+            wheelchair_boxes,
+            overlap_threshold=RULES_CONFIG.wheelchair_overlap,
+            expand_up=RULES_CONFIG.wheelchair_expand_up,
         )
+        student["exempt"] = exempt
+        if exempt:
+            exempt_count += 1
+        else:
+            non_exempt_count += 1
 
-        all_detections.extend(third_year_detections)
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
-    return all_detections
+    return {
+        "students": student_detections,
+        "wheelchairs": wheelchair_detections,
+        "non_exempt_count": non_exempt_count,
+        "exempt_count": exempt_count,
+        "has_non_exempt_student": non_exempt_count > 0,
+        "latency_ms": latency_ms,
+    }
+
+
+def _draw_tag(frame: np.ndarray, text: str, x: int, y: int, bg_color: tuple[int, int, int]) -> None:
+    """Draw a filled label tag above a bounding box, clamped below the top banner."""
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = 0.55
+    thickness = 2
+    (tw, th), baseline = cv2.getTextSize(text, font, scale, thickness)
+    top_y = max(y - th - 10, 40)
+    cv2.rectangle(frame, (x, top_y), (x + tw + 10, top_y + th + baseline + 6), bg_color, -1)
+    cv2.putText(frame, text, (x + 5, top_y + th + 3), font, scale, (255, 255, 255), thickness)
+
+
+def draw_detection_overlays(
+    frame: np.ndarray,
+    detection_result: dict[str, Any],
+    state: str,
+    banner: str,
+) -> np.ndarray:
+    """Draw wheelchair (blue), exempt student (blue), non-exempt student (red), and top banner."""
+    blue = (230, 140, 0)   # BGR blue
+    red = (0, 0, 230)      # BGR red
+    green = (0, 180, 70)   # BGR green
+
+    for wc in detection_result.get("wheelchairs", []):
+        x1, y1, x2, y2 = map(int, wc["box"])
+        cv2.rectangle(frame, (x1, y1), (x2, y2), blue, 2)
+        _draw_tag(frame, "WHEELCHAIR", x1, y1, blue)
+
+    for student in detection_result.get("students", []):
+        x1, y1, x2, y2 = map(int, student["box"])
+        if student.get("exempt"):
+            cv2.rectangle(frame, (x1, y1), (x2, y2), blue, 3)
+            _draw_tag(frame, "EXEMPT", x1, y1, blue)
+        else:
+            cname = str(student.get("class_name", "")).lower()
+            if cname in MODEL_CONFIG.uniform_classes or student.get("model") == "uniform":
+                tag_name = "UNIFORM DETECTED - NOT ALLOWED"
+            elif cname in MODEL_CONFIG.student_id_classes or student.get("model") == "student_id":
+                tag_name = "STUDENT ID - NOT ALLOWED"
+            else:
+                tag_name = "STUDENT DETECTED - NOT ALLOWED"
+            label = f"{tag_name} ({student['confidence']:.2f})"
+            cv2.rectangle(frame, (x1, y1), (x2, y2), red, 3)
+            _draw_tag(frame, label, x1, y1, red)
+
+    if state == "NOT ALLOWED":
+        banner_color = red
+    elif "WHEELCHAIR" in banner:
+        banner_color = blue
+    else:
+        banner_color = green
+
+    cv2.rectangle(frame, (0, 0), (frame.shape[1], 36), banner_color, -1)
+    cv2.putText(frame, banner, (12, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
+    return frame

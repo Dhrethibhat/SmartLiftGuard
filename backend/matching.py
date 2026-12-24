@@ -1,132 +1,43 @@
-def calculate_overlap(person_box, object_box):
+"""Geometry overlap helpers for wheelchair exemption."""
 
-    px1, py1, px2, py2 = person_box
-    ox1, oy1, ox2, oy2 = object_box
-
-    intersection_width = max(
-        0, min(px2, ox2) - max(px1, ox1)
-    )
-
-    intersection_height = max(
-        0, min(py2, oy2) - max(py1, oy1)
-    )
-
-    intersection_area = (
-        intersection_width * intersection_height
-    )
-
-    object_area = max(
-        1, (ox2 - ox1) * (oy2 - oy1)
-    )
-
-    return intersection_area / object_area
+from typing import Sequence
 
 
-def match_detections_to_people(detections):
-
-    people = [
-        d for d in detections
-        if d["model"] == "person"
-    ]
-
-    other_detections = [
-        d for d in detections
-        if d["model"] != "person"
-    ]
-
-    matched_people = []
-
-    for person in people:
-
-        person_box = person["box"]
-
-        person_data = {
-            "track_id": person.get("track_id"),
-            "person_box": person_box,
-            "student_id": False,
-            "lecturer_id": False,
-            "badge": False,
-            "uniform": False,
-            "third_year": False,
-            "wheelchair": False,
-            "matched_detections": [],
-            "authorized": False,
-            "authorized_person_accompanying": False
-        }
-
-        for detection in other_detections:
-
-            model_name = detection["model"]
-            class_name = detection["class_name"].lower()
-
-            overlap = calculate_overlap(
-                person_box,
-                detection["box"]
-            )
-
-            # Matching thresholds
-            if model_name in [
-                "student_id",
-                "lecturer_id",
-                "badge"
-            ]:
-                matched = overlap >= 0.2
-
-            elif model_name in [
-                "uniform",
-                "third_year"
-            ]:
-                matched = overlap >= 0.5
-
-            elif model_name == "wheelchair":
-                matched = overlap >= 0.1
-
-            else:
-                matched = False
-
-            if not matched:
-                continue
-
-            # Validate model classes.
-
-            if model_name == "lecturer_id":
-
-                if class_name != "lecturer":
-                    continue
-
-            elif model_name == "student_id":
-
-                if class_name != "red_idcard":
-                    continue
-
-            elif model_name == "badge":
-
-                if class_name != "hod_badge":
-                    continue
-
-            person_data[model_name] = True
-
-            person_data["matched_detections"].append(
-                detection
-            )
-
-        # Lecturer or authorized HOD badge.
-        if (
-            person_data["lecturer_id"]
-            or person_data["badge"]
-        ):
-            person_data["authorized"] = True
-
-        matched_people.append(person_data)
-
-    return matched_people
+Box = Sequence[float]
 
 
-def apply_group_permission(matched_people):
+def expand_box_upward(box: Box, expand_up: float) -> list[float]:
+    """Expand a bounding box upward by `expand_up * height` to cover seated riders."""
+    x1, y1, x2, y2 = float(box[0]), float(box[1]), float(box[2]), float(box[3])
+    height = max(0.0, y2 - y1)
+    return [x1, max(0.0, y1 - expand_up * height), x2, y2]
 
-    # Do not automatically authorize other people.
-    for person in matched_people:
 
-        person["authorized_person_accompanying"] = False
+def student_wheelchair_overlap(
+    student_box: Box,
+    wheelchair_box: Box,
+    expand_up: float = 0.6,
+) -> float:
+    """Return intersection_area / student_box_area against an upward-expanded wheelchair box."""
+    sx1, sy1, sx2, sy2 = map(float, student_box)
+    wx1, wy1, wx2, wy2 = expand_box_upward(wheelchair_box, expand_up)
 
-    return matched_people
+    inter_w = max(0.0, min(sx2, wx2) - max(sx1, wx1))
+    inter_h = max(0.0, min(sy2, wy2) - max(sy1, wy1))
+    inter_area = inter_w * inter_h
+
+    student_area = max(1.0, (sx2 - sx1) * (sy2 - sy1))
+    return inter_area / student_area
+
+
+def is_student_exempt(
+    student_box: Box,
+    wheelchair_boxes: Sequence[Box],
+    overlap_threshold: float = 0.3,
+    expand_up: float = 0.6,
+) -> bool:
+    """Return True if a student box overlaps any expanded wheelchair box >= threshold."""
+    for wc_box in wheelchair_boxes:
+        if student_wheelchair_overlap(student_box, wc_box, expand_up=expand_up) >= overlap_threshold:
+            return True
+    return False

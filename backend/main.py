@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from database import create_table
-from detection import load_models
+from detection import get_model_status, load_models
 from routes import router
 
 # Create FastAPI application
@@ -51,5 +51,6 @@ def home():
 @app.get("/health")
 def health():
     return {
-        "status": "healthy"
+        "status": "healthy",
+        "models": get_model_status(),
     }

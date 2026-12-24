@@ -16,12 +16,12 @@
         <div class="logo">🛡️</div>
         <div>
             <h1>Smart Lift Guard</h1>
-            <p>AI-Powered Lift Access Control</p>
+            <p>Student-Only Lift Monitoring &amp; Wheelchair Exemption</p>
         </div>
     </div>
 
     <div class="tagline">
-        Secure <span>•</span> Smart <span>•</span> Automated
+        Monitor <span>•</span> Alert <span>•</span> Assist
     </div>
 
     <div class="header-info">
@@ -32,6 +32,7 @@
 
 </header>
 
+<div id="modelErrorBanner" style="display: none; background: #7a1226; color: #fff; padding: 10px 20px; font-weight: 600; text-align: center;"></div>
 
 <div class="layout">
 
@@ -62,13 +63,13 @@
     <main class="dashboard" id="dashboard">
 
 
-        <!-- RECORDED VIDEO -->
+        <!-- LIVE & RECORDED VIDEO -->
 
         <section class="card camera">
 
             <div class="section-title">
-                <h3>🎥 Recorded Video Analysis</h3>
-                <span class="live">● YOLO Ready</span>
+                <h3>🎥 Lift Monitoring Feed</h3>
+                <span class="live" id="yoloBadge">● YOLO Ready</span>
             </div>
 
 
@@ -80,22 +81,11 @@
 
                     <div class="camera-icon">📹</div>
 
-                    <h3>Recorded Video Preview</h3>
+                    <h3>Live Lift Monitoring</h3>
 
-                    <p>Upload a video to start detection</p>
+                    <p>Click Start Live Camera to begin detection</p>
 
                 </div>
-
-
-                <video
-                    id="processedVideo"
-                    controls
-                    playsinline
-                    preload="metadata"
-                    style="display: none;"
-                >
-                    Your browser does not support video playback.
-                </video>
 
                 <img
                     id="liveCameraFeed"
@@ -106,7 +96,7 @@
             </div>
 
 
-            <!-- LIVE CAMERA CONTROLS -->
+            <!-- LIVE CAMERA & SIREN CONTROLS -->
 
             <div class="video-actions" style="margin-bottom: 12px;">
 
@@ -118,70 +108,15 @@
                     ⏹ Stop Live Camera
                 </button>
 
-            </div>
-
-
-            <!-- VIDEO UPLOAD -->
-
-            <div class="video-upload">
-
-                <h3>Select Recorded Video</h3>
-
-                <input
-                    type="file"
-                    id="videoFile"
-                    accept=".mp4,.avi,.mov,.mkv,video/*"
-                >
-
-                <div class="video-actions">
-
-                    <button id="uploadButton">
-                        📤 Upload Video
-                    </button>
-
-                    <button id="processButton" disabled>
-                        ▶ Process Video
-                    </button>
-
-                </div>
-
-                <p id="videoStatus" class="video-status">
-                    Waiting for video selection...
-                </p>
+                <button id="muteButton" type="button">
+                    🔊 Siren: On
+                </button>
 
             </div>
 
-
-            <!-- STATISTICS -->
-
-            <div class="video-stats">
-
-                <div>
-                    <strong id="framesProcessed">0</strong>
-                    <span>Frames Processed</span>
-                </div>
-
-                <div>
-                    <strong id="detectionsFound">0</strong>
-                    <span>Detections Found</span>
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- ACCESS RESULTS -->
-
-        <section class="card access-results" id="accessResults" style="display: none;">
-
-            <div class="section-title">
-                <h3>🔐 Access Detection Results</h3>
-            </div>
-
-            <div id="accessResultsBody">
-                No results available.
-            </div>
+            <p id="videoStatus" class="video-status">
+                Live camera standby.
+            </p>
 
         </section>
 
@@ -190,53 +125,59 @@
 
         <section class="right-section">
 
-            <div class="access-card">
+            <div class="access-card" id="accessCard">
 
                 <div class="check-icon" id="checkIcon">✓</div>
 
                 <div>
-                    <h2 id="accessTitle">ACCESS MONITORING</h2>
-                    <p id="accessMessage">Waiting for video analysis</p>
+                    <h2 id="accessTitle">ALLOWED - LIFT OPEN</h2>
+                    <p id="accessMessage">No student detected (monitoring only)</p>
                 </div>
 
             </div>
 
 
-            <!-- DETECTED PERSONS -->
+            <!-- DATABASE-BACKED METRICS -->
 
             <div class="card persons">
 
                 <div class="section-title">
-                    <h3>👥 Detected Persons</h3>
-                    <strong id="total">0</strong>
-                </div>
-
-                <div class="person">
-                    <span class="dot blue"></span>
-                    <span>Lecturer</span>
-                    <b id="lecturerCount">0</b>
-                </div>
-
-                <div class="person">
-                    <span class="dot white"></span>
-                    <span>HOD / Principal</span>
-                    <b id="authorizedCount">0</b>
+                    <h3>📊 Monitoring Metrics</h3>
+                    <strong id="studentsDetected">0</strong>
                 </div>
 
                 <div class="person">
                     <span class="dot red"></span>
-                    <span>Student ID</span>
-                    <b id="studentCount">0</b>
+                    <span>Students Detected (Events)</span>
+                    <b id="studentsDetectedRow">0</b>
+                </div>
+
+                <div class="person">
+                    <span class="dot red"></span>
+                    <span>Alerts Triggered</span>
+                    <b id="alertsTriggered">0</b>
+                </div>
+
+                <div class="person">
+                    <span class="dot blue"></span>
+                    <span>Wheelchair Exemptions</span>
+                    <b id="wheelchairExemptions">0</b>
                 </div>
 
                 <div class="person">
                     <span class="dot green"></span>
-                    <span>No ID detected</span>
-                    <b id="noIdCount">0</b>
+                    <span>Avg Latency (ms)</span>
+                    <b id="avgLatencyMs">0.0</b>
+                </div>
+
+                <div class="person">
+                    <span class="dot green"></span>
+                    <span>Effective Detection FPS</span>
+                    <b id="detectionFps">0.0</b>
                 </div>
 
                 <div class="authorization">
-                    Access decisions are generated from YOLO detection results.
+                    Totals are computed directly from the database. Monitoring/alert aid only.
                 </div>
 
             </div>
@@ -250,6 +191,9 @@
 
             <div class="section-title">
                 <h3>◷ Detection History</h3>
+                <button id="downloadCsvButton" type="button" style="padding: 6px 12px; cursor: pointer;">
+                    ⬇ Download CSV
+                </button>
             </div>
 
             <div class="table-container">
@@ -258,17 +202,19 @@
 
                     <thead>
                         <tr>
-                            <th>Time</th>
+                            <th>Timestamp</th>
+                            <th>Class</th>
+                            <th>Confidence</th>
+                            <th>Source</th>
+                            <th>Exempt</th>
                             <th>Decision</th>
-                            <th>Detected Person</th>
-                            <th>Notes</th>
                         </tr>
                     </thead>
 
                     <tbody id="historyBody">
 
                         <tr>
-                            <td colspan="4">
+                            <td colspan="6">
                                 No detection history available.
                             </td>
                         </tr>
@@ -299,7 +245,7 @@
             <div class="status">
                 <span>🟢</span>
                 YOLO Models
-                <b>Ready</b>
+                <b id="modelHealthText">Checking...</b>
             </div>
 
             <div class="status">
@@ -310,8 +256,8 @@
 
             <div class="status">
                 <span>🟢</span>
-                Siren Logic
-                <b>Ready</b>
+                Siren Alert
+                <b id="sirenStateText">Standby</b>
             </div>
 
         </section>
@@ -325,7 +271,7 @@
 
             <div>
                 <h2>Smart Lift Guard</h2>
-                <p>Smarter Security<br>for a Safer Campus</p>
+                <p>Student-Only Mode<br>with Wheelchair Exemption</p>
             </div>
 
         </section>

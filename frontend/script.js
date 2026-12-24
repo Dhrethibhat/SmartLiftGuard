@@ -1,24 +1,22 @@
 const API_BASE = "http://127.0.0.1:8000";
 
-let uploadedFilename = null;
-
+let liveStatusInterval = null;
+let sirenRepeatInterval = null;
+let isMuted = false;
+let currentState = "ALLOWED";
 
 // ELEMENTS
-
-const videoFile = document.getElementById("videoFile");
-const uploadButton = document.getElementById("uploadButton");
-const processButton = document.getElementById("processButton");
-
 const videoStatus = document.getElementById("videoStatus");
-const processedVideo = document.getElementById("processedVideo");
 const liveCameraFeed = document.getElementById("liveCameraFeed");
 const startLiveButton = document.getElementById("startLiveButton");
 const stopLiveButton = document.getElementById("stopLiveButton");
+const muteButton = document.getElementById("muteButton");
+const downloadCsvButton = document.getElementById("downloadCsvButton");
 const cameraMessage = document.getElementById("cameraMessage");
+const modelErrorBanner = document.getElementById("modelErrorBanner");
 
-let liveStatusInterval = null;
+// AUDIO SIREN (Web Audio API)
 let audioCtx = null;
-let lastSirenBeepAt = 0;
 
 function ensureAudioContext() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -34,18 +32,14 @@ function ensureAudioContext() {
     return audioCtx;
 }
 
-function playSirenBeep() {
-    const nowMs = Date.now();
-    if (nowMs - lastSirenBeepAt < 1800) {
+function playSingleSirenTone() {
+    if (isMuted) {
         return;
     }
-    lastSirenBeepAt = nowMs;
-
     const ctx = ensureAudioContext();
     if (!ctx) {
         return;
     }
-
     const start = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -61,454 +55,222 @@ function playSirenBeep() {
     osc.stop(start + 0.73);
 }
 
-const accessResults = document.getElementById("accessResults");
-const accessResultsBody = document.getElementById("accessResultsBody");
-
-
-// DATE AND CLOCK
-
-function updateClock() {
-
-    const now = new Date();
-
-    document.getElementById("date").textContent =
-        now.toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric"
-        });
-
-    document.getElementById("clock").textContent =
-        now.toLocaleTimeString("en-US");
+function startSirenLoop() {
+    if (sirenRepeatInterval) {
+        return;
+    }
+    playSingleSirenTone();
+    sirenRepeatInterval = setInterval(function () {
+        if (currentState === "NOT ALLOWED" && !isMuted) {
+            playSingleSirenTone();
+        }
+    }, 1500);
 }
 
-updateClock();
+function stopSirenLoop() {
+    if (sirenRepeatInterval) {
+        clearInterval(sirenRepeatInterval);
+        sirenRepeatInterval = null;
+    }
+}
 
+if (muteButton) {
+    muteButton.addEventListener("click", function () {
+        isMuted = !isMuted;
+        muteButton.textContent = isMuted ? "🔇 Siren: Muted" : "🔊 Siren: On";
+        if (isMuted) {
+            stopSirenLoop();
+        } else if (currentState === "NOT ALLOWED") {
+            ensureAudioContext();
+            startSirenLoop();
+        }
+    });
+}
+
+// DATE AND CLOCK
+function updateClock() {
+    const now = new Date();
+    document.getElementById("date").textContent = now.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    });
+    document.getElementById("clock").textContent = now.toLocaleTimeString("en-US");
+}
+updateClock();
 setInterval(updateClock, 1000);
 
-
-// VIDEO EVENTS
-
-processedVideo.addEventListener("loadedmetadata", function () {
-
-    videoStatus.textContent =
-        "Processed video loaded successfully. Click Play.";
-
-});
-
-processedVideo.addEventListener("error", function () {
-
-    videoStatus.textContent =
-        "Video playback failed. Check the backend video encoding.";
-
-});
-
-
-// SELECT VIDEO
-
-videoFile.addEventListener("change", function () {
-
-    uploadedFilename = null;
-
-    processButton.disabled = true;
-
-    processedVideo.pause();
-    processedVideo.removeAttribute("src");
-    processedVideo.load();
-
-    processedVideo.style.display = "none";
-    cameraMessage.style.display = "block";
-
-    accessResults.style.display = "none";
-
-    document.getElementById("framesProcessed").textContent = "0";
-    document.getElementById("detectionsFound").textContent = "0";
-
-    document.getElementById("total").textContent = "0";
-
-    document.getElementById("lecturerCount").textContent = "0";
-    document.getElementById("authorizedCount").textContent = "0";
-    document.getElementById("studentCount").textContent = "0";
-    document.getElementById("noIdCount").textContent = "0";
-
-    if (videoFile.files.length > 0) {
-
-        videoStatus.textContent =
-            "Selected: " + videoFile.files[0].name;
-
-    } else {
-
-        videoStatus.textContent =
-            "Waiting for video selection...";
-    }
-
-});
-
-
-// UPLOAD VIDEO
-
-uploadButton.addEventListener("click", async function () {
-
-    if (!videoFile.files.length) {
-
-        videoStatus.textContent =
-            "Please select a video first.";
-
-        return;
-    }
-
-    const formData = new FormData();
-
-    formData.append("file", videoFile.files[0]);
-
-    try {
-
-        uploadButton.disabled = true;
-
-        videoStatus.textContent = "Uploading video...";
-
-        const response = await fetch(
-            `${API_BASE}/upload-video`,
-            {
-                method: "POST",
-                body: formData
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-
-            throw new Error(
-                result.detail || "Video upload failed."
-            );
-        }
-
-        uploadedFilename = result.filename;
-
-        processButton.disabled = false;
-
-        videoStatus.textContent =
-            "Video uploaded successfully! Click Process Video.";
-
-    } catch (error) {
-
-        videoStatus.textContent =
-            "Upload error: " + error.message;
-
-    } finally {
-
-        uploadButton.disabled = false;
-    }
-
-});
-
-
-// DISPLAY ACCESS RESULTS
-
-function displayAccessResults(results) {
-
-    accessResultsBody.innerHTML = "";
-
-    if (!Array.isArray(results) || results.length === 0) {
-
-        accessResultsBody.textContent =
-            "No person access results returned by the backend.";
-
-        accessResults.style.display = "block";
-
-        return;
-    }
-
-    let lecturer = 0;
-    let authorized = 0;
-    let student = 0;
-    let noId = 0;
-
-    let allowed = 0;
-    let blocked = 0;
-
-    results.forEach(function (person, index) {
-
-        const idType = person.id_type || "No ID";
-
-        if (idType === "lecturer") {
-            lecturer++;
-        } else if (idType === "white_badge") {
-            authorized++;
-        } else if (idType === "student") {
-            student++;
-        } else {
-            noId++;
-        }
-
-        if (person.access_decision === "ALLOWED") {
-            allowed++;
-        } else {
-            blocked++;
-        }
-
-        const row = document.createElement("div");
-
-        row.className = "access-result-row";
-
-        const heading = document.createElement("h4");
-
-        heading.textContent =
-            `Person ${index + 1} - ${person.access_decision || "UNKNOWN"}`;
-
-        const details = document.createElement("p");
-
-        details.textContent =
-            `ID: ${idType} | ` +
-            `Uniform: ${
-                person.uniform_detected || person.third_year_detected
-                    ? "Detected"
-                    : "Not detected"
-            } | ` +
-            `Wheelchair: ${
-                person.wheelchair_detected ? "Yes" : "No"
-            } | ` +
-            `Siren: ${person.siren_status || "Unknown"}`;
-
-        row.appendChild(heading);
-        row.appendChild(details);
-
-        accessResultsBody.appendChild(row);
-
-    });
-
-
-    // UPDATE COUNTS
-
-    document.getElementById("total").textContent =
-        results.length;
-
-    document.getElementById("lecturerCount").textContent =
-        lecturer;
-
-    document.getElementById("authorizedCount").textContent =
-        authorized;
-
-    document.getElementById("studentCount").textContent =
-        student;
-
-    document.getElementById("noIdCount").textContent =
-        noId;
-
-
-    // UPDATE ACCESS CARD
-
+// ACCESS BANNER STATE
+function updateAccessCard(state, banner, nonExemptCount, exemptCount) {
     const accessTitle = document.getElementById("accessTitle");
     const accessMessage = document.getElementById("accessMessage");
     const checkIcon = document.getElementById("checkIcon");
+    const sirenStateText = document.getElementById("sirenStateText");
 
-    if (blocked > 0) {
+    const prevState = currentState;
+    currentState = state;
 
-        accessTitle.textContent = "ACCESS RESTRICTED";
-
-        accessMessage.textContent =
-            `${blocked} person(s) marked NOT ALLOWED`;
-
+    if (state === "NOT ALLOWED") {
+        accessTitle.textContent = banner || "STUDENT DETECTED - LIFT ACCESS NOT ALLOWED";
+        accessMessage.textContent = `${nonExemptCount} non-exempt student(s) detected`;
         checkIcon.textContent = "!";
-
-        playSirenBeep();
-
+        sirenStateText.textContent = isMuted ? "Muted" : "ACTIVE";
+        if (prevState !== "NOT ALLOWED" || !sirenRepeatInterval) {
+            startSirenLoop();
+        }
     } else {
-
-        accessTitle.textContent = "ACCESS ALLOWED";
-
+        accessTitle.textContent = banner || "ALLOWED - LIFT OPEN";
         accessMessage.textContent =
-            "All recorded decisions are ALLOWED";
-
+            exemptCount > 0
+                ? `${exemptCount} wheelchair user(s) exempt`
+                : "No non-exempt student detected";
         checkIcon.textContent = "✓";
+        sirenStateText.textContent = "Standby";
+        stopSirenLoop();
     }
-
-
-    // UPDATE HISTORY
-
-    const historyBody = document.getElementById("historyBody");
-
-    historyBody.innerHTML = "";
-
-    results.forEach(function (person) {
-
-        const tr = document.createElement("tr");
-
-        const timeCell = document.createElement("td");
-        timeCell.textContent = new Date().toLocaleTimeString();
-
-        const decisionCell = document.createElement("td");
-
-        decisionCell.textContent =
-            person.access_decision || "UNKNOWN";
-
-        decisionCell.className =
-            person.access_decision === "ALLOWED"
-                ? "allowed"
-                : "blocked";
-
-        const personCell = document.createElement("td");
-
-        personCell.textContent =
-            person.id_type || "Unknown person";
-
-        const notesCell = document.createElement("td");
-
-        notesCell.textContent =
-            person.siren_status || "Unknown";
-
-        tr.appendChild(timeCell);
-        tr.appendChild(decisionCell);
-        tr.appendChild(personCell);
-        tr.appendChild(notesCell);
-
-        historyBody.appendChild(tr);
-
-    });
-
-    accessResults.style.display = "block";
-
 }
 
+// MODEL HEALTH BANNER
+function updateModelHealth(modelStatus) {
+    const healthText = document.getElementById("modelHealthText");
+    const yoloBadge = document.getElementById("yoloBadge");
+    if (!modelStatus) {
+        return;
+    }
+    const errs = modelStatus.errors || {};
+    const errKeys = Object.keys(errs);
+    if (errKeys.length > 0) {
+        const msg = errKeys.map((k) => `${k}: ${errs[k]}`).join(" | ");
+        modelErrorBanner.textContent = `Model Error — ${msg}`;
+        modelErrorBanner.style.display = "block";
+        healthText.textContent = "Error";
+        yoloBadge.textContent = "● Model Error";
+    } else {
+        modelErrorBanner.style.display = "none";
+        healthText.textContent = `Ready (${(modelStatus.loaded_models || []).length})`;
+        yoloBadge.textContent = "● YOLO Ready";
+    }
+}
 
-// PROCESS VIDEO
+// DB SUMMARY & HISTORY
+async function refreshDashboardFromDb() {
+    try {
+        const [sumRes, detRes] = await Promise.all([
+            fetch(`${API_BASE}/summary`),
+            fetch(`${API_BASE}/detections`),
+        ]);
 
-processButton.addEventListener("click", async function () {
+        if (sumRes.ok) {
+            const sum = await sumRes.json();
+            const total = sum.students_detected ?? 0;
+            document.getElementById("studentsDetected").textContent = total;
+            document.getElementById("studentsDetectedRow").textContent = total;
+            document.getElementById("alertsTriggered").textContent = sum.alerts_triggered ?? 0;
+            document.getElementById("wheelchairExemptions").textContent = sum.wheelchair_exemptions ?? 0;
+            document.getElementById("avgLatencyMs").textContent = Number(sum.avg_latency_ms ?? 0).toFixed(1);
+            document.getElementById("detectionFps").textContent = Number(sum.fps ?? 0).toFixed(1);
+            updateModelHealth(sum.model_status);
+        }
 
-    if (!uploadedFilename) {
+        if (detRes.ok) {
+            const detData = await detRes.json();
+            renderHistoryTable(detData.detections || []);
+        }
+    } catch (error) {
+        // Ignore transient network errors during startup
+    }
+}
 
-        videoStatus.textContent =
-            "Please upload a video first.";
+function renderHistoryTable(detections) {
+    const historyBody = document.getElementById("historyBody");
+    historyBody.innerHTML = "";
 
+    if (!Array.isArray(detections) || detections.length === 0) {
+        historyBody.innerHTML = '<tr><td colspan="6">No detection history available.</td></tr>';
         return;
     }
 
-    try {
+    detections.slice(0, 50).forEach(function (row) {
+        const tr = document.createElement("tr");
 
-        processButton.disabled = true;
-        uploadButton.disabled = true;
+        const tdTime = document.createElement("td");
+        tdTime.textContent = row.timestamp || "";
 
-        document.getElementById("videoSystemStatus").textContent =
-            "Processing";
-
-        videoStatus.textContent =
-            "Processing video using YOLO models. Please wait...";
-
-        processedVideo.style.display = "none";
-
-        const response = await fetch(
-            `${API_BASE}/process-video/${encodeURIComponent(uploadedFilename)}`,
-            {
-                method: "POST"
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-
-            throw new Error(
-                result.detail || "Video processing failed."
-            );
+        const tdClass = document.createElement("td");
+        const rawClass = String(row.class || "student").toLowerCase();
+        if (["first_year", "second_year", "third_year", "student_uniform", "uniform"].includes(rawClass)) {
+            tdClass.textContent = "Uniform Detected";
+        } else if (["red_idcard", "student_id"].includes(rawClass)) {
+            tdClass.textContent = "Student ID";
+        } else {
+            tdClass.textContent = row.class || "Student";
         }
 
+        const tdConf = document.createElement("td");
+        tdConf.textContent = row.confidence !== null && row.confidence !== undefined
+            ? Number(row.confidence).toFixed(2)
+            : "-";
 
-        // LOAD FINAL PROCESSED VIDEO
+        const tdSource = document.createElement("td");
+        tdSource.textContent = row.source || "live";
 
-        const videoURL =
-            `${API_BASE}/processed-video/${encodeURIComponent(result.processed_video)}?t=${Date.now()}`;
+        const tdExempt = document.createElement("td");
+        tdExempt.textContent = row.exempt ? "1 (Yes)" : "0 (No)";
 
-        processedVideo.src = videoURL;
+        const tdDecision = document.createElement("td");
+        tdDecision.textContent = row.access_decision || "UNKNOWN";
+        tdDecision.className = row.access_decision === "ALLOWED" ? "allowed" : "blocked";
 
-        liveCameraFeed.style.display = "none";
-        liveCameraFeed.removeAttribute("src");
-        processedVideo.style.display = "block";
+        tr.appendChild(tdTime);
+        tr.appendChild(tdClass);
+        tr.appendChild(tdConf);
+        tr.appendChild(tdSource);
+        tr.appendChild(tdExempt);
+        tr.appendChild(tdDecision);
+        historyBody.appendChild(tr);
+    });
+}
 
-        cameraMessage.style.display = "none";
-
-        processedVideo.load();
-
-
-        // STATISTICS
-
-        document.getElementById("framesProcessed").textContent =
-            result.frames_processed ?? 0;
-
-        document.getElementById("detectionsFound").textContent =
-            result.detections_found ?? 0;
-
-
-        // ACCESS RESULTS
-
-        displayAccessResults(result.access_results);
-
-
-        document.getElementById("videoSystemStatus").textContent =
-            "Completed";
-
-        videoStatus.textContent =
-            "Processing completed! Loading final processed video.";
-
-    } catch (error) {
-
-        videoStatus.textContent =
-            "Processing error: " + error.message;
-
-        document.getElementById("videoSystemStatus").textContent =
-            "Error";
-
-    } finally {
-
-        processButton.disabled = false;
-        uploadButton.disabled = false;
-    }
-
-});
-
+// DOWNLOAD CSV
+if (downloadCsvButton) {
+    downloadCsvButton.addEventListener("click", function () {
+        window.location.href = `${API_BASE}/events/csv`;
+    });
+}
 
 // LIVE CAMERA
-
 async function pollLiveStatus() {
-
     try {
-
         const response = await fetch(`${API_BASE}/live-status`);
-
         if (!response.ok) {
             return;
         }
-
         const data = await response.json();
+        updateModelHealth(data.model_status);
 
         if (!data.active) {
             return;
         }
 
-        if (Array.isArray(data.people) && data.people.length > 0) {
+        updateAccessCard(
+            data.state || "ALLOWED",
+            data.banner || "ALLOWED - LIFT OPEN",
+            data.non_exempt_count ?? 0,
+            data.exempt_count ?? 0
+        );
 
-            displayAccessResults(data.people);
+        document.getElementById("avgLatencyMs").textContent = Number(data.avg_latency_ms ?? 0).toFixed(1);
+        document.getElementById("detectionFps").textContent = Number(data.fps ?? 0).toFixed(1);
 
-        } else {
-
-            document.getElementById("accessTitle").textContent = "ACCESS MONITORING";
-            document.getElementById("accessMessage").textContent = "Live camera active - scanning...";
-            document.getElementById("checkIcon").textContent = "✓";
-        }
-
+        await refreshDashboardFromDb();
     } catch (error) {
-        // Ignore transient polling errors while stream is starting
+        // Ignore transient polling errors while stream starts
     }
 }
 
 if (startLiveButton && stopLiveButton) {
-
     startLiveButton.addEventListener("click", function () {
-
         ensureAudioContext();
-
-        processedVideo.pause();
-        processedVideo.style.display = "none";
         cameraMessage.style.display = "none";
 
         liveCameraFeed.src = `${API_BASE}/live-camera?t=${Date.now()}`;
@@ -516,23 +278,22 @@ if (startLiveButton && stopLiveButton) {
 
         startLiveButton.disabled = true;
         stopLiveButton.disabled = false;
-
         document.getElementById("videoSystemStatus").textContent = "Live Camera";
-        videoStatus.textContent = "Live webcam active. Detecting lecturer / student...";
+        videoStatus.textContent = "Live webcam active. Monitoring for students...";
 
         if (liveStatusInterval) {
             clearInterval(liveStatusInterval);
         }
-
         liveStatusInterval = setInterval(pollLiveStatus, 1000);
     });
 
     stopLiveButton.addEventListener("click", async function () {
-
         if (liveStatusInterval) {
             clearInterval(liveStatusInterval);
             liveStatusInterval = null;
         }
+        stopSirenLoop();
+        currentState = "ALLOWED";
 
         liveCameraFeed.removeAttribute("src");
         liveCameraFeed.style.display = "none";
@@ -547,20 +308,11 @@ if (startLiveButton && stopLiveButton) {
             // Ignore network errors on stop
         }
 
+        updateAccessCard("ALLOWED", "ALLOWED - LIFT OPEN", 0, 0);
         document.getElementById("videoSystemStatus").textContent = "Standby";
         videoStatus.textContent = "Live camera stopped.";
     });
 }
 
-
-// OLD DEMO BUTTON
-
-const accessButton = document.getElementById("accessButton");
-
-if (accessButton) {
-
-    accessButton.disabled = true;
-
-    accessButton.textContent =
-        "Access decisions shown in results";
-}
+// Initial DB load on page open
+refreshDashboardFromDb();
