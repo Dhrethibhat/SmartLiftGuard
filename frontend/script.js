@@ -210,7 +210,7 @@ updateClock();
 setInterval(updateClock, 1000);
 
 // ACCESS BANNER STATE
-function updateAccessCard(state, banner, lecturerCount, badgeCount, studentCount) {
+function updateAccessCard(state, banner, lecturerCount, badgeCount, studentCount, accompaniedCount, exemptCount, noIdCount) {
     const accessCard = document.getElementById("accessCard");
     const accessTitle = document.getElementById("accessTitle");
     const accessMessage = document.getElementById("accessMessage");
@@ -226,8 +226,14 @@ function updateAccessCard(state, banner, lecturerCount, badgeCount, studentCount
     if (state === "NOT ALLOWED") {
         accessCard.classList.remove("allowed-state");
         accessCard.classList.add("denied-state");
-        accessTitle.textContent = banner || "ACCESS DENIED - STUDENT ID DETECTED";
-        accessMessage.textContent = `${studentCount} student ID(s) detected without authorized ID`;
+        accessTitle.textContent = banner || "ACCESS DENIED";
+        if (studentCount > 0) {
+            accessMessage.textContent = `${studentCount} student ID(s) detected without Lecturer/Badge or Wheelchair`;
+        } else if (noIdCount > 0) {
+            accessMessage.textContent = `${noIdCount} person(s) detected with NO ID`;
+        } else {
+            accessMessage.textContent = "Unauthorized access detected";
+        }
         checkIcon.textContent = "!";
         sirenStateText.textContent = isMuted ? "Muted" : "ACTIVE";
         if (sirenSysDot) {
@@ -251,9 +257,12 @@ function updateAccessCard(state, banner, lecturerCount, badgeCount, studentCount
             const parts = [];
             if (lecturerCount > 0) parts.push(`${lecturerCount} lecturer ID`);
             if (badgeCount > 0) parts.push(`${badgeCount} badge ID`);
+            if (accompaniedCount > 0) parts.push(`${accompaniedCount} accompanied student(s)`);
             accessMessage.textContent = `Authorized: ${parts.join(", ")}`;
+        } else if (exemptCount > 0) {
+            accessMessage.textContent = `Exempt: ${exemptCount} wheelchair user(s) allowed`;
         } else {
-            accessMessage.textContent = "Monitoring Lecturer ID, Badge ID, and Student ID";
+            accessMessage.textContent = "Monitoring Lecturer ID, Badge ID, Student ID & Wheelchair";
         }
         checkIcon.textContent = "✓";
         sirenStateText.textContent = "Standby";
@@ -360,6 +369,10 @@ async function refreshDashboardFromDb() {
             document.getElementById("lecturerCount").textContent = sum.lecturer_count ?? 0;
             document.getElementById("badgeCount").textContent = sum.badge_count ?? 0;
             document.getElementById("studentCount").textContent = sum.student_count ?? 0;
+            const noIdEl = document.getElementById("noIdCount");
+            if (noIdEl) noIdEl.textContent = sum.no_id_count ?? 0;
+            const wcEl = document.getElementById("wheelchairCount");
+            if (wcEl) wcEl.textContent = sum.wheelchair_exemptions ?? 0;
             document.getElementById("allowedCount").textContent = sum.allowed ?? 0;
             document.getElementById("alertsTriggered").textContent = sum.alerts_triggered ?? sum.not_allowed ?? 0;
             document.getElementById("avgLatencyMs").textContent = Number(sum.avg_latency_ms ?? 0).toFixed(1);
@@ -397,8 +410,14 @@ function renderHistoryTable(detections) {
         const rawCat = String(row.category || row.class || "student_id").toLowerCase();
         if (["lecturer_id", "lecturer", "blue_idcard"].includes(rawCat)) {
             tdCategory.textContent = "Lecturer ID";
-        } else if (["badge_id", "badge", "batch"].includes(rawCat)) {
+        } else if (["badge_id", "badge", "batch", "hod_badge"].includes(rawCat)) {
             tdCategory.textContent = "Badge ID";
+        } else if (rawCat === "student_accompanied") {
+            tdCategory.textContent = "Student (with Lecturer/Badge)";
+        } else if (rawCat === "no_id") {
+            tdCategory.textContent = row.exempt ? "No ID (Wheelchair)" : "No ID";
+        } else if (row.exempt) {
+            tdCategory.textContent = "Student (Wheelchair)";
         } else {
             tdCategory.textContent = "Student ID";
         }
@@ -560,7 +579,10 @@ async function pollLiveStatus() {
             data.banner || "ACCESS ALLOWED",
             data.lecturer_count ?? 0,
             data.badge_count ?? 0,
-            data.student_count ?? 0
+            data.non_exempt_count ?? data.student_count ?? 0,
+            data.accompanied_count ?? 0,
+            data.exempt_count ?? 0,
+            data.no_id_count ?? 0
         );
 
         const latency = Number(data.avg_latency_ms ?? 0);
@@ -627,7 +649,7 @@ if (startLiveButton && stopLiveButton) {
             // Ignore network errors on stop
         }
 
-        updateAccessCard("ALLOWED", "ACCESS ALLOWED", 0, 0, 0);
+        updateAccessCard("ALLOWED", "ACCESS ALLOWED", 0, 0, 0, 0, 0, 0);
         document.getElementById("videoSystemStatus").textContent = "Standby";
         setVideoStatus("Live camera stopped.");
         setFeedFooter("Standby • ID Access Control Mode", false);

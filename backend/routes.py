@@ -44,7 +44,7 @@ def download_events_csv() -> StreamingResponse:
     writer.writerow([
         "id",
         "timestamp",
-        "class",
+        "category",
         "confidence",
         "source",
         "exempt",
@@ -55,7 +55,7 @@ def download_events_csv() -> StreamingResponse:
         writer.writerow([
             row["id"],
             row["timestamp"],
-            row["class"],
+            row["category"],
             row["confidence"] if row["confidence"] is not None else "",
             row["source"],
             row["exempt"],
@@ -72,21 +72,25 @@ def download_events_csv() -> StreamingResponse:
 
 
 class AccessRequest(BaseModel):
-    """Manual access-check payload for student-only mode."""
+    """Manual access-check payload for ID-based mode."""
 
+    lecturer_detected: bool = False
+    badge_detected: bool = False
     student_detected: bool = False
+    no_id_detected: bool = False
     wheelchair_detected: bool = False
-    detected_class: str = "student"
     confidence: float = 1.0
 
 
 @router.post("/check-access")
 def check_person_access(request: AccessRequest) -> dict:
-    """Evaluate and log a manual student/wheelchair access check."""
+    """Evaluate and log a manual ID/wheelchair access check."""
     return process_access(
+        lecturer_detected=request.lecturer_detected,
+        badge_detected=request.badge_detected,
         student_detected=request.student_detected,
+        no_id_detected=request.no_id_detected,
         wheelchair_detected=request.wheelchair_detected,
-        detected_class=request.detected_class,
         confidence=request.confidence,
         source="api",
     )
@@ -100,7 +104,7 @@ async def upload_video(file: UploadFile = File(...)) -> dict:
 
 @router.post("/process-video/{filename}")
 def process_video(filename: str) -> dict:
-    """Run student-only detection + wheelchair exemption on an uploaded video."""
+    """Run ID-based detection + wheelchair exemption on an uploaded video."""
     try:
         return process_uploaded_video(filename)
     except (ValueError, FileNotFoundError) as error:

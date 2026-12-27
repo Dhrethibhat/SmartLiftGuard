@@ -1,4 +1,4 @@
-"""Live webcam MJPEG streaming with async background student/wheelchair detection."""
+"""Live webcam MJPEG streaming with async background ID + wheelchair detection."""
 
 from collections import deque
 import threading
@@ -20,8 +20,14 @@ live_status: dict[str, Any] = {
     "state": STATE_ALLOWED,
     "siren_status": "NO SIREN",
     "banner": BANNER_OPEN,
+    "lecturer_count": 0,
+    "badge_count": 0,
+    "student_count": 0,
+    "no_id_count": 0,
     "non_exempt_count": 0,
     "exempt_count": 0,
+    "accompanied_count": 0,
+    "wheelchair_count": 0,
     "avg_latency_ms": 0.0,
     "fps": 0.0,
 }
@@ -59,8 +65,13 @@ def generate_camera_frames() -> Iterator[bytes]:
         "state": STATE_ALLOWED,
         "siren_status": "NO SIREN",
         "banner": BANNER_OPEN,
+        "lecturer_count": 0,
+        "badge_count": 0,
+        "student_count": 0,
         "non_exempt_count": 0,
         "exempt_count": 0,
+        "accompanied_count": 0,
+        "wheelchair_count": 0,
         "avg_latency_ms": 0.0,
         "fps": 0.0,
     }
@@ -69,11 +80,22 @@ def generate_camera_frames() -> Iterator[bytes]:
     latest_frame = None
     latest_frame_seq = 0
     cached_result: dict[str, Any] = {
+        "lecturers": [],
+        "badges": [],
         "students": [],
+        "no_id_persons": [],
         "wheelchairs": [],
+        "lecturer_count": 0,
+        "badge_count": 0,
+        "student_count": 0,
+        "no_id_count": 0,
         "non_exempt_count": 0,
         "exempt_count": 0,
+        "exempt_no_id_count": 0,
+        "accompanied_count": 0,
+        "has_authorized": False,
         "has_non_exempt_student": False,
+        "student_checked": True,
         "latency_ms": 0.0,
     }
     cached_smoothed: dict[str, Any] = {
@@ -96,7 +118,11 @@ def generate_camera_frames() -> Iterator[bytes]:
         while not stop_event.is_set() and camera is cap:
             with state_lock:
                 seq = latest_frame_seq
-                if latest_frame is None or seq == last_processed_seq or (seq % skip_n != 0 and last_processed_seq != -1):
+                if (
+                    latest_frame is None
+                    or seq == last_processed_seq
+                    or (seq % skip_n != 0 and last_processed_seq != -1)
+                ):
                     frame_copy = None
                 else:
                     frame_copy = latest_frame.copy()
@@ -122,8 +148,14 @@ def generate_camera_frames() -> Iterator[bytes]:
                     "state": smoothed["state"],
                     "siren_status": smoothed["siren_status"],
                     "banner": smoothed["banner"],
+                    "lecturer_count": smoothed["lecturer_count"],
+                    "badge_count": smoothed["badge_count"],
+                    "student_count": smoothed["student_count"],
+                    "no_id_count": smoothed["no_id_count"],
                     "non_exempt_count": smoothed["non_exempt_count"],
                     "exempt_count": smoothed["exempt_count"],
+                    "accompanied_count": smoothed["accompanied_count"],
+                    "wheelchair_count": smoothed["wheelchair_count"],
                     "avg_latency_ms": avg_ms,
                     "fps": eff_fps,
                 }

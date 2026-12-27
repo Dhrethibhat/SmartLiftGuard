@@ -147,7 +147,7 @@
                         </div>
 
                         <div class="camera-stage" id="cameraStage">
-                            <div class="camera-overlay-top">
+                            <div class="camera-overlay-top" style="top: 46px;">
                                 <span class="cam-label" id="cameraFeedLabel">Camera: Lift Lobby</span>
                                 <button class="fullscreen-btn" id="fullscreenButton" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">
                                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -317,8 +317,18 @@
                             </div>
                             <div class="stat-row">
                                 <span class="stat-dot dot-red"></span>
-                                <span class="stat-name">Student ID (Denied)</span>
+                                <span class="stat-name">Student ID (Denied Alone)</span>
                                 <b class="stat-val" id="studentCount">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-pink"></span>
+                                <span class="stat-name">No ID Detected (Denied)</span>
+                                <b class="stat-val" id="noIdCount">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-blue"></span>
+                                <span class="stat-name">Wheelchair Exemptions</span>
+                                <b class="stat-val" id="wheelchairCount">0</b>
                             </div>
                             <div class="stat-row">
                                 <span class="stat-dot dot-green"></span>
@@ -343,7 +353,7 @@
 
                             <div class="stats-note" id="accessAuthNote">
                                 <span class="note-check">✓</span>
-                                <span>Lecturer ID &amp; Badge ID grant access. Student ID alone denies access and triggers alert.</span>
+                                <span>Blue Lecturer ID &amp; Badge ID grant access. Students with a Lecturer/Badge or Wheelchair users are allowed. Red/Maroon Student ID or No ID alone denies access and triggers alert.</span>
                             </div>
 
                             <div class="decision-pill allowed-pill" id="accessDecisionBar">
@@ -443,11 +453,12 @@
                     </div>
                     <div class="about-copy">
                         <h3>Smart Lift Guard</h3>
-                        <p>YOLO-based lift access control using Lecturer ID, Badge ID, and Student ID recognition with real-time alerts and CSV event logging.</p>
+                        <p>YOLO-based lift access control using Blue Lecturer ID, Badge ID, Red/Maroon Student ID, and Wheelchair recognition with real-time alerts and CSV event logging.</p>
                         <div class="about-tags">
                             <span>Lecturer ID</span>
                             <span>Badge ID</span>
                             <span>Student ID</span>
+                            <span>Wheelchair</span>
                         </div>
                     </div>
                 </section>

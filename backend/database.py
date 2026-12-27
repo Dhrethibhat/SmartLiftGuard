@@ -61,16 +61,50 @@ def save_event(
     confidence: float,
     source: str,
     exempt: int = 0,
+    access_decision: Optional[str] = None,
+    siren_status: Optional[str] = None,
     timestamp: Optional[str] = None,
     db_path: str = DB_PATH,
 ) -> None:
-    """Persist one confirmed student/exemption event row."""
+    """Persist one confirmed ID/exemption event row."""
     exempt_int = 1 if exempt else 0
-    access_decision = "ALLOWED" if exempt_int else "NOT ALLOWED"
-    siren_status = "NO SIREN" if exempt_int else "SIREN"
+    cls_lower = detected_class.lower()
+
+    if access_decision is None:
+        if cls_lower in ("lecturer_id", "lecturer", "blue_idcard", "badge_id", "badge", "batch", "hod_badge", "student_accompanied") or exempt_int:
+            access_decision = "ALLOWED"
+        else:
+            access_decision = "NOT ALLOWED"
+
+    if siren_status is None:
+        siren_status = "NO SIREN" if access_decision == "ALLOWED" else "SIREN"
+
     detection_time = timestamp or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    id_type = "student_id" if detected_class.lower() in ("red_idcard", "student_id") else "uniform"
-    uniform_status = "EXEMPT (WHEELCHAIR)" if exempt_int else "DETECTED"
+
+    if cls_lower in ("lecturer_id", "lecturer", "blue_idcard"):
+        person_category = "lecturer"
+        id_type = "lecturer_id"
+        note = "AUTHORIZED"
+    elif cls_lower in ("badge_id", "badge", "batch", "hod_badge"):
+        person_category = "badge"
+        id_type = "badge_id"
+        note = "AUTHORIZED"
+    elif cls_lower == "student_accompanied":
+        person_category = "student"
+        id_type = "student_id"
+        note = "ACCOMPANIED"
+    elif cls_lower == "no_id":
+        person_category = "unknown"
+        id_type = "no_id"
+        note = "EXEMPT (WHEELCHAIR)" if exempt_int else "NO ID"
+    elif exempt_int:
+        person_category = "student"
+        id_type = "student_id"
+        note = "EXEMPT (WHEELCHAIR)"
+    else:
+        person_category = "student"
+        id_type = "student_id"
+        note = "DENIED"
 
     conn = get_connection(db_path)
     try:
@@ -92,9 +126,9 @@ def save_event(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                "student",
+                person_category,
                 id_type,
-                uniform_status,
+                note,
                 access_decision,
                 siren_status,
                 detection_time,
@@ -126,15 +160,12 @@ def get_all_detections(db_path: str = DB_PATH) -> list[dict[str, Any]]:
         access_decision = row["access_decision"] or "NOT ALLOWED"
         siren_status = row["siren_status"] or "NO SIREN"
         raw_exempt = row["exempt"] if "exempt" in keys else None
-        if raw_exempt is None:
-            exempt_val = 1 if access_decision == "ALLOWED" else 0
-        else:
-            exempt_val = int(raw_exempt)
+        exempt_val = int(raw_exempt) if raw_exempt is not None else 0
 
         detected_class = (
             row["detected_class"]
             if ("detected_class" in keys and row["detected_class"])
-            else (row["id_type"] or row["uniform_status"] or "student")
+            else (row["id_type"] or "student_id")
         )
         confidence = (
             round(float(row["confidence"]), 3)
@@ -146,6 +177,7 @@ def get_all_detections(db_path: str = DB_PATH) -> list[dict[str, Any]]:
         results.append({
             "id": row["id"],
             "timestamp": row["detection_time"],
+            "category": detected_class,
             "class": detected_class,
             "confidence": confidence,
             "source": source,
@@ -166,8 +198,12 @@ def get_summary_from_db(db_path: str = DB_PATH) -> dict[str, int]:
             """
             SELECT
                 COUNT(*) AS total,
-                SUM(CASE WHEN COALESCE(exempt, CASE WHEN access_decision = 'ALLOWED' THEN 1 ELSE 0 END) = 1 THEN 1 ELSE 0 END) AS exemptions,
-                SUM(CASE WHEN COALESCE(exempt, CASE WHEN access_decision = 'ALLOWED' THEN 1 ELSE 0 END) = 0 AND access_decision = 'NOT ALLOWED' THEN 1 ELSE 0 END) AS alerts,
+                SUM(CASE WHEN LOWER(COALESCE(detected_class, id_type, '')) IN ('lecturer_id', 'lecturer', 'blue_idcard') THEN 1 ELSE 0 END) AS lecturers,
+                SUM(CASE WHEN LOWER(COALESCE(detected_class, id_type, '')) IN ('badge_id', 'badge', 'batch', 'hod_badge', 'white_badge') THEN 1 ELSE 0 END) AS badges,
+                SUM(CASE WHEN LOWER(COALESCE(detected_class, id_type, '')) IN ('student_id', 'student', 'red_idcard', 'student_accompanied') THEN 1 ELSE 0 END) AS students,
+                SUM(CASE WHEN LOWER(COALESCE(detected_class, id_type, '')) = 'no_id' THEN 1 ELSE 0 END) AS no_ids,
+                SUM(CASE WHEN COALESCE(exempt, 0) = 1 AND access_decision = 'ALLOWED' THEN 1 ELSE 0 END) AS exemptions,
+                SUM(CASE WHEN LOWER(COALESCE(detected_class, '')) = 'student_accompanied' THEN 1 ELSE 0 END) AS accompanied,
                 SUM(CASE WHEN access_decision = 'ALLOWED' THEN 1 ELSE 0 END) AS allowed,
                 SUM(CASE WHEN access_decision = 'NOT ALLOWED' THEN 1 ELSE 0 END) AS not_allowed
             FROM detections
@@ -178,17 +214,25 @@ def get_summary_from_db(db_path: str = DB_PATH) -> dict[str, int]:
         conn.close()
 
     total = int(row[0] or 0)
-    exemptions = int(row[1] or 0)
-    alerts = int(row[2] or 0)
-    allowed = int(row[3] or 0)
-    not_allowed = int(row[4] or 0)
+    lecturers = int(row[1] or 0)
+    badges = int(row[2] or 0)
+    students = int(row[3] or 0)
+    no_ids = int(row[4] or 0)
+    exemptions = int(row[5] or 0)
+    accompanied = int(row[6] or 0)
+    allowed = int(row[7] or 0)
+    not_allowed = int(row[8] or 0)
 
     return {
-        "students_detected": total,
-        "alerts_triggered": alerts,
-        "wheelchair_exemptions": exemptions,
         "total_detections": total,
+        "lecturer_count": lecturers,
+        "badge_count": badges,
+        "student_count": students,
+        "no_id_count": no_ids,
+        "wheelchair_exemptions": exemptions,
+        "accompanied_count": accompanied,
         "allowed": allowed,
         "not_allowed": not_allowed,
-        "siren_activations": alerts,
+        "alerts_triggered": not_allowed,
+        "siren_activations": not_allowed,
     }

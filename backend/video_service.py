@@ -1,4 +1,4 @@
-"""Recorded video upload and frame-by-frame student/wheelchair processing."""
+"""Recorded video upload and frame-by-frame ID + wheelchair processing."""
 
 import math
 import os
@@ -62,7 +62,7 @@ def save_uploaded_video(file: UploadFile) -> dict[str, str]:
 
 
 def process_uploaded_video(filename: str) -> dict[str, Any]:
-    """Process a recorded video using student-only detection and wheelchair exemption."""
+    """Process a recorded video using ID-based detection + wheelchair exemption."""
     safe_name = os.path.basename(filename)
     extension = os.path.splitext(safe_name)[1].lower()
     if extension not in ALLOWED_EXTENSIONS:
@@ -93,21 +93,32 @@ def process_uploaded_video(filename: str) -> dict[str, Any]:
     frame_count = 0
     detection_count = 0
     alert_events = 0
+    allowed_events = 0
     wheelchair_exemptions = 0
     latencies: list[float] = []
     start_t = time.perf_counter()
 
-    # Use video-time clock so smoothing/hold/cooldown work accurately at video FPS
     video_clock = {"t": 0.0}
     smoother = StateSmoother(time_fn=lambda: video_clock["t"])
     skip_n = max(1, MODEL_CONFIG.inference_frame_skip)
 
     last_result: dict[str, Any] = {
+        "lecturers": [],
+        "badges": [],
         "students": [],
+        "no_id_persons": [],
         "wheelchairs": [],
+        "lecturer_count": 0,
+        "badge_count": 0,
+        "student_count": 0,
+        "no_id_count": 0,
         "non_exempt_count": 0,
         "exempt_count": 0,
+        "exempt_no_id_count": 0,
+        "accompanied_count": 0,
+        "has_authorized": False,
         "has_non_exempt_student": False,
+        "student_checked": True,
         "latency_ms": 0.0,
     }
     last_smoothed: dict[str, Any] = {
@@ -141,15 +152,22 @@ def process_uploaded_video(filename: str) -> dict[str, Any]:
                 last_result = detect_frame(frame, frame_index=inferred_index)
                 inferred_index += 1
                 latencies.append(last_result["latency_ms"])
-                detection_count += len(last_result["students"]) + len(last_result["wheelchairs"])
+                detection_count += (
+                    len(last_result["lecturers"])
+                    + len(last_result["badges"])
+                    + len(last_result["students"])
+                    + len(last_result.get("no_id_persons", []))
+                    + len(last_result["wheelchairs"])
+                )
 
                 last_smoothed = smoother.update(last_result, source="video")
-                logged = last_smoothed.get("logged_event")
-                if logged is not None:
-                    if logged["exempt"] == 1:
-                        wheelchair_exemptions += 1
-                    else:
+                for ev in last_smoothed.get("logged_events", []):
+                    if ev["access_decision"] == "NOT ALLOWED":
                         alert_events += 1
+                    else:
+                        allowed_events += 1
+                        if ev["exempt"] == 1:
+                            wheelchair_exemptions += 1
 
             draw_detection_overlays(
                 frame,
@@ -169,7 +187,6 @@ def process_uploaded_video(filename: str) -> dict[str, Any]:
             os.remove(temp_path)
         raise ValueError("No frames could be read.")
 
-    # Convert to H.264 MP4 when FFmpeg is available; otherwise re-encode mp4v fallback
     ffmpeg_path = find_ffmpeg()
     try:
         if ffmpeg_path:
@@ -195,7 +212,6 @@ def process_uploaded_video(filename: str) -> dict[str, Any]:
             if conv.returncode != 0:
                 raise RuntimeError("FFmpeg conversion failed: " + conv.stderr[-1000:])
         else:
-            # Fallback when FFmpeg is not installed on the host
             fallback_cap = cv2.VideoCapture(temp_path)
             fallback_writer = cv2.VideoWriter(
                 output_path,
@@ -226,6 +242,7 @@ def process_uploaded_video(filename: str) -> dict[str, Any]:
         "frames_processed": frame_count,
         "detections_found": detection_count,
         "alert_events": alert_events,
+        "allowed_events": allowed_events,
         "wheelchair_exemptions": wheelchair_exemptions,
         "processing_time_s": processing_time_s,
         "avg_latency_ms": avg_latency_ms,

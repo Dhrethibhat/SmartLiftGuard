@@ -1,15 +1,23 @@
 # SmartLift_Guard
 
-## How it works (student-only mode with wheelchair exemption)
+## How it works (ID-based access control with wheelchair exemption)
 
-SmartLiftGuard is a monitoring and alert aid (it does not physically control the lift) designed to detect students approaching a lift while exempting wheelchair users.
+SmartLiftGuard is a monitoring and alert aid (it does not physically control the lift) that uses four active YOLOv8 models — `lecturer_id.pt`, `badge.pt`, `student_id.pt`, and `wheelchair.pt` — with **no uniform model**.
 
-### Detection & Decision Flow
-1. **Uniform Check (`uniform.pt`)**: Runs on the full frame first. If a student uniform is detected above threshold, `student_id.pt` is skipped (early exit).
-2. **Student ID Fallback (`student_id.pt`)**: Runs only when no uniform is detected and only every `N` inferred frames (`SLG_STUDENT_ID_SKIP`, default `3`).
-3. **Conditional Wheelchair Check (`wheelchair.pt`)**: Runs **only** when at least one student detection is present. Each wheelchair box is expanded upward by `WHEELCHAIR_EXPAND_UP` (`0.6 × height`) so a seated rider above the chair is covered.
-4. **Per-Student Exemption**: A student is `EXEMPT` if `intersection_area / student_box_area >= WHEELCHAIR_OVERLAP` (`0.3`). If another non-exempt student is also in the frame, the lift status is `NOT ALLOWED`.
-5. **Temporal Smoothing & Logging**: `StateSmoother` requires a non-exempt student in at least `K` of the last `M` inference cycles (`K=2, M=4`) before switching to `NOT ALLOWED`, holds for `2.0 s` after the student leaves, and logs one database row per event with a `5.0 s` cooldown.
+### Access Control Rules
+1. **Lecturer ID (blue ID) present** → **ALLOWED** (`NO SIREN`).
+2. **Badge ID present** → **ALLOWED** (`NO SIREN`).
+3. **Student ID (red/maroon ID) with a Lecturer or Badge** → **ALLOWED** (`NO SIREN`, logged as `student_accompanied`).
+4. **Student ID alone**:
+   - Overlapping an upward-expanded wheelchair box (`WHEELCHAIR_OVERLAP=0.3`, `WHEELCHAIR_EXPAND_UP=0.6`) → **ALLOWED** (`NO SIREN`, logged with `exempt=1`).
+   - Not overlapping a wheelchair → **NOT ALLOWED** (`SIREN`, logged as denied alert after `K=2` of `M=4` confirmation).
+5. **Person detected with NO ID** (checked via `yolov8n.pt` only when no lecturer/badge/student ID was found):
+   - Overlapping an upward-expanded wheelchair box → **ALLOWED** (`NO SIREN`, logged as `no_id` with `exempt=1`).
+   - Not overlapping a wheelchair → **NOT ALLOWED** (`SIREN`, banner `ACCESS DENIED - NO ID DETECTED`, logged as `no_id`).
+6. **Empty frame (no person, no ID)** → **ALLOWED** (`NO SIREN`, no alert rows).
 
-### Configuration
-All tunables live in `backend/config.py` (with optional `SLG_*` environment variable overrides), including `combined_student_model` to swap `uniform.pt + student_id.pt` for a single 2-class model via config only, and `use_optimized_cpu_weights` for OpenVINO/ONNX CPU weights with automatic `.pt` fallback.
+### Efficiency & Filtering
+- **Priority early exit**: `badge.pt` is skipped when a lecturer is already detected; `wheelchair.pt` runs **only** when a student ID is detected with no lecturer/badge present.
+- **Throttled student ID checks**: `student_id.pt` runs every `SLG_STUDENT_ID_SKIP` inferred frames (default `2`) while `StateSmoother` avoids diluting the `K/M` window on skipped frames.
+- **Noise filtering**: Excludes `unlabeled` (from `student_id.pt`), non-wheelchair classes (from `wheelchair.pt`), and degenerate oversized ID/badge boxes covering more than `SLG_MAX_ID_AREA_RATIO` (`45%`) of the frame.
+- **Configuration**: All tunables live in `backend/config.py` (overridable via `SLG_*` environment variables), including optional OpenVINO/ONNX CPU weights with automatic `.pt` fallback.
