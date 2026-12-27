@@ -5,283 +5,483 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Lift Guard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-<header class="header">
+<div class="app-shell">
 
-    <div class="brand">
-        <div class="logo">🛡️</div>
-        <div>
-            <h1>Smart Lift Guard</h1>
-            <p>Student-Only Lift Monitoring &amp; Wheelchair Exemption</p>
+    <!-- MOBILE OVERLAY -->
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <!-- LEFT BURGUNDY SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-top">
+            <div class="sidebar-brand">
+                <div class="brand-emblem" aria-hidden="true">
+                    <svg viewBox="0 0 64 64" width="52" height="52" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M32 6L10 14V30C10 44.2 19.4 56.1 32 60C44.6 56.1 54 44.2 54 30V14L32 6Z" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" fill="rgba(255,255,255,0.08)"/>
+                        <rect x="20" y="25" width="20" height="11" rx="3" fill="currentColor" transform="rotate(-12 20 25)"/>
+                        <polygon points="39,23 47,21 47,29 39,28" fill="currentColor"/>
+                        <path d="M27 35V42H35" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M40 44C40 37 47 34 51 34C50 40 46 45 40 44Z" fill="#f7b7c8" opacity="0.92"/>
+                        <path d="M41 43L48 36" stroke="#6f0a27" stroke-width="1.4" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <h2 class="brand-title">Smart<br>Lift Guard</h2>
+                <p class="brand-tagline">Secure Spaces,<br>Smarter Vision</p>
+            </div>
+
+            <nav class="sidebar-nav" aria-label="Primary">
+                <a class="nav-item active" href="#dashboard" data-nav="dashboard">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                        <path d="M12 3.2L3 10.6h2.2V20h5.2v-5.8h3.2V20h5.2v-9.4H21L12 3.2z"/>
+                    </svg>
+                    <span>Dashboard</span>
+                </a>
+                <a class="nav-item" href="#history" data-nav="history">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                        <path d="M3 3v5h5"/>
+                        <path d="M12 7v5l3 2"/>
+                    </svg>
+                    <span>Detection History</span>
+                </a>
+                <a class="nav-item" href="#settings" data-nav="settings">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                        <path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.5-2.3.9a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.4a7.5 7.5 0 0 0-1.7 1l-2.3-.9-2 3.5 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.5 2.3-.9c.5.4 1.1.7 1.7 1l.4 2.4h4l.4-2.4c.6-.3 1.2-.6 1.7-1l2.3.9 2-3.5-2-1.5zM13 15.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4z" transform="translate(-1 0)"/>
+                    </svg>
+                    <span>Settings</span>
+                </a>
+                <a class="nav-item" href="#about" data-nav="about">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+                    </svg>
+                    <span>About</span>
+                </a>
+            </nav>
         </div>
-    </div>
 
-    <div class="tagline">
-        Monitor <span>•</span> Alert <span>•</span> Assist
-    </div>
-
-    <div class="header-info">
-        <span id="date"></span>
-        <span id="clock"></span>
-        <span class="online">● System Online</span>
-    </div>
-
-</header>
-
-<div id="modelErrorBanner" style="display: none; background: #7a1226; color: #fff; padding: 10px 20px; font-weight: 600; text-align: center;"></div>
-
-<div class="layout">
-
-    <!-- SIDEBAR -->
-
-    <aside class="sidebar">
-
-        <nav>
-            <a class="active" href="#dashboard">🏠 Dashboard</a>
-            <a href="#history">◷ Detection History</a>
-            <a href="#settings">⚙ Settings</a>
-            <a href="#about">ⓘ About</a>
-        </nav>
-
-        <div class="college-card">
-            <img
-                src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQbOPB586hAFm0RssvSWq5fzbJo34g7r3I1JOxCA72wcQ&s=10"
-                alt="College Lift Security System"
-                class="college-photo"
-            >
+        <!-- DECORATIVE SIDEBAR GRAPHIC -->
+        <div class="sidebar-decor" aria-hidden="true">
+            <svg viewBox="0 0 220 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M-6 168C14 118 42 78 72 52C68 92 48 134 14 168H-6Z" fill="rgba(244, 143, 177, 0.28)"/>
+                <path d="M40 168C58 132 82 104 118 82C108 118 84 148 52 168H40Z" fill="rgba(244, 143, 177, 0.22)"/>
+                <path d="M22 164L52 108M48 164L96 102" stroke="rgba(255, 198, 214, 0.34)" stroke-width="2" stroke-linecap="round"/>
+                <path d="M168 86L142 96V116C142 132 153 146 168 151C183 146 194 132 194 116V96L168 86Z" stroke="rgba(255, 212, 224, 0.24)" stroke-width="3" fill="rgba(255,255,255,0.05)"/>
+                <path d="M158 118L165 125L179 110" stroke="rgba(255, 212, 224, 0.26)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
         </div>
-
     </aside>
 
+    <!-- RIGHT WORKSPACE -->
+    <div class="main-area">
 
-    <!-- MAIN DASHBOARD -->
-
-    <main class="dashboard" id="dashboard">
-
-
-        <!-- LIVE & RECORDED VIDEO -->
-
-        <section class="card camera">
-
-            <div class="section-title">
-                <h3>🎥 Lift Monitoring Feed</h3>
-                <span class="live" id="yoloBadge">● YOLO Ready</span>
-            </div>
-
-
-            <!-- VIDEO PLAYER -->
-
-            <div class="camera-screen">
-
-                <div class="camera-message" id="cameraMessage">
-
-                    <div class="camera-icon">📹</div>
-
-                    <h3>Live Lift Monitoring</h3>
-
-                    <p>Click Start Live Camera to begin detection</p>
-
-                </div>
-
-                <img
-                    id="liveCameraFeed"
-                    alt="Live Camera Feed"
-                    style="display: none; width: 100%; height: 100%; object-fit: contain; border-radius: 10px;"
-                >
-
-            </div>
-
-
-            <!-- LIVE CAMERA & SIREN CONTROLS -->
-
-            <div class="video-actions" style="margin-bottom: 12px;">
-
-                <button id="startLiveButton">
-                    📹 Start Live Camera
+        <!-- TOP HEADER -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="hamburger-btn" id="sidebarToggle" type="button" aria-label="Toggle navigation">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <path d="M4 7h16M4 12h16M4 17h16"/>
+                    </svg>
                 </button>
-
-                <button id="stopLiveButton" disabled>
-                    ⏹ Stop Live Camera
-                </button>
-
-                <button id="muteButton" type="button">
-                    🔊 Siren: On
-                </button>
-
+                <div class="topbar-title-group">
+                    <h1>Smart Lift Guard</h1>
+                </div>
             </div>
 
-            <p id="videoStatus" class="video-status">
-                Live camera standby.
-            </p>
-
-        </section>
-
-
-        <!-- RIGHT SECTION -->
-
-        <section class="right-section">
-
-            <div class="access-card" id="accessCard">
-
-                <div class="check-icon" id="checkIcon">✓</div>
-
-                <div>
-                    <h2 id="accessTitle">ALLOWED - LIFT OPEN</h2>
-                    <p id="accessMessage">No student detected (monitoring only)</p>
+            <div class="topbar-right">
+                <div class="online-pill" id="systemOnlineBadge">
+                    <span class="online-dot" id="systemOnlineDot"></span>
+                    <span id="systemOnlineText">System Online</span>
                 </div>
 
-            </div>
-
-
-            <!-- DATABASE-BACKED METRICS -->
-
-            <div class="card persons">
-
-                <div class="section-title">
-                    <h3>📊 Monitoring Metrics</h3>
-                    <strong id="studentsDetected">0</strong>
+                <div class="datetime-pill">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="3"/>
+                        <path d="M16 2v4M8 2v4M3 10h18"/>
+                    </svg>
+                    <span id="date">--</span>
+                    <span class="dt-sep">•</span>
+                    <span id="clock">--</span>
                 </div>
 
-                <div class="person">
-                    <span class="dot red"></span>
-                    <span>Students Detected (Events)</span>
-                    <b id="studentsDetectedRow">0</b>
+                <div class="avatar-badge" title="Lift Monitoring Operator" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                        <path d="M12 12a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/>
+                    </svg>
+                </div>
+            </div>
+        </header>
+
+        <!-- MODEL ERROR BANNER -->
+        <div id="modelErrorBanner" class="model-error-banner" role="alert"></div>
+
+        <!-- MAIN DASHBOARD CONTENT -->
+        <main class="content" id="dashboard">
+
+            <!-- TOP 2-COLUMN DASHBOARD GRID -->
+            <div class="hero-grid">
+
+                <!-- LEFT COLUMN: LIVE VIDEO + CONTROLS + KPI CARDS -->
+                <div class="hero-left">
+
+                    <!-- LIVE VIDEO MONITORING CARD -->
+                    <section class="panel video-panel">
+                        <div class="panel-header maroon-header striped-header">
+                            <div class="panel-title">
+                                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+                                    <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/>
+                                    <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"/>
+                                </svg>
+                                <h3>Live Video Monitoring</h3>
+                            </div>
+                            <div class="header-badges">
+                                <span class="yolo-chip" id="yoloBadge">● YOLO Ready</span>
+                            </div>
+                        </div>
+
+                        <div class="camera-stage" id="cameraStage">
+                            <div class="camera-overlay-top">
+                                <span class="cam-label" id="cameraFeedLabel">Camera: Lift Lobby</span>
+                                <button class="fullscreen-btn" id="fullscreenButton" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+                                    </svg>
+                                </button>
+                            </div>
+
+                            <div class="camera-message" id="cameraMessage">
+                                <div class="camera-icon-wrap">
+                                    <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M23 7l-7 5 7 5V7z"/>
+                                        <rect x="1" y="5" width="15" height="14" rx="2.5"/>
+                                    </svg>
+                                </div>
+                                <h3>Live Lift Monitoring</h3>
+                                <p>Click <strong>Start Live Feed</strong> to begin real-time YOLO detection</p>
+                            </div>
+
+                            <img
+                                id="liveCameraFeed"
+                                alt="Live Camera Feed"
+                                class="camera-media"
+                            >
+
+                            <video
+                                id="processedVideo"
+                                controls
+                                class="camera-media"
+                            ></video>
+
+                            <div class="camera-overlay-bottom">
+                                <span class="feed-meta" id="cameraFooterLabel">
+                                    <span class="feed-dot" id="feedDot"></span>
+                                    Standby • ID Access Control Mode
+                                </span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- BOTTOM LEFT ROW: CONTROLS + 2 COMPACT KPI CARDS -->
+                    <div class="controls-kpi-row">
+
+                        <!-- SELECT LIVE VIDEO CARD -->
+                        <section class="panel control-panel">
+                            <div class="panel-header maroon-header compact-header">
+                                <div class="panel-title">
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                                        <path d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 3v-9l-4 3z"/>
+                                    </svg>
+                                    <h3>Select Live Video</h3>
+                                </div>
+                            </div>
+
+                            <div class="control-body">
+                                <div class="select-wrap">
+                                    <svg class="select-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                                        <path d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 3v-9l-4 3z"/>
+                                    </svg>
+                                    <select id="videoModeSelect" aria-label="Select video source">
+                                        <option value="live">Live Camera Feed</option>
+                                        <option value="upload">Upload Recorded Video</option>
+                                    </select>
+                                </div>
+
+                                <!-- LIVE CAMERA BUTTONS -->
+                                <div class="control-actions" id="liveControls">
+                                    <button id="startLiveButton" class="btn btn-primary" type="button">
+                                        <span class="btn-icon">▶</span> Start Live Feed
+                                    </button>
+                                    <button id="stopLiveButton" class="btn btn-secondary" type="button" disabled>
+                                        <span class="btn-icon">■</span> Stop Feed
+                                    </button>
+                                </div>
+
+                                <!-- RECORDED VIDEO UPLOAD CONTROLS -->
+                                <div class="upload-controls" id="uploadControls" style="display: none;">
+                                    <input type="file" id="videoFileInput" accept=".mp4,.avi,.mov,.mkv">
+                                    <button id="processVideoButton" class="btn btn-primary" type="button">
+                                        <span class="btn-icon">▶</span> Upload &amp; Analyze Video
+                                    </button>
+                                </div>
+
+                                <div class="control-footer-row">
+                                    <p id="videoStatus" class="status-note">
+                                        <span class="info-circle">i</span>
+                                        <span id="videoStatusText">Live camera standby.</span>
+                                    </p>
+                                    <button id="muteButton" class="btn-mute" type="button" title="Toggle siren alert sound">
+                                        🔊 Siren: On
+                                    </button>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- KPI CARD 1: FRAMES / FPS -->
+                        <section class="panel kpi-card">
+                            <div class="kpi-icon-box" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3M16 20h3a1 1 0 0 0 1-1v-3"/>
+                                    <circle cx="12" cy="10" r="2.8" fill="currentColor" stroke="none"/>
+                                    <path d="M8 17c.8-2 2.2-3 4-3s3.2 1 4 3" fill="currentColor" stroke="none"/>
+                                </svg>
+                            </div>
+                            <div class="kpi-value" id="kpiFrames">0.0</div>
+                            <div class="kpi-label" id="kpiFramesLabel">Detection FPS</div>
+                            <div class="kpi-progress">
+                                <div class="kpi-progress-fill" id="kpiFramesBar" style="width: 0%;"></div>
+                            </div>
+                        </section>
+
+                        <!-- KPI CARD 2: DETECTIONS FOUND -->
+                        <section class="panel kpi-card">
+                            <div class="kpi-icon-circle" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M5 13l4 4L19 7"/>
+                                </svg>
+                            </div>
+                            <div class="kpi-value" id="kpiDetections">0</div>
+                            <div class="kpi-label" id="kpiDetectionsLabel">Detections Found</div>
+                            <div class="kpi-progress">
+                                <div class="kpi-progress-fill" id="kpiDetectionsBar" style="width: 0%;"></div>
+                            </div>
+                        </section>
+
+                    </div>
                 </div>
 
-                <div class="person">
-                    <span class="dot red"></span>
-                    <span>Alerts Triggered</span>
-                    <b id="alertsTriggered">0</b>
+                <!-- RIGHT COLUMN: ACCESS STATUS + DETECTION STATISTICS -->
+                <aside class="hero-right">
+
+                    <!-- ACCESS STATUS CARD -->
+                    <section class="access-banner allowed-state" id="accessCard">
+                        <div class="access-icon" id="checkIcon">✓</div>
+                        <div class="access-copy">
+                            <h2 id="accessTitle">ACCESS ALLOWED</h2>
+                            <p id="accessMessage">Monitoring Lecturer ID, Badge ID, and Student ID</p>
+                        </div>
+                        <svg class="access-leaf" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+                            <path d="M18 72C24 44 44 26 70 16C64 44 46 66 18 72Z" fill="currentColor" opacity="0.18"/>
+                            <path d="M36 72C40 54 54 40 72 34C68 54 56 68 36 72Z" fill="currentColor" opacity="0.14"/>
+                        </svg>
+                    </section>
+
+                    <!-- DETECTION STATISTICS CARD -->
+                    <section class="panel stats-panel">
+                        <div class="panel-header maroon-header compact-header">
+                            <div class="panel-title">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                                    <path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.7 0-6 1.3-6 4v2h12v-2c0-2.7-3.3-4-6-4zm8 0c-.4 0-.8 0-1.2.1 1.3.9 2.2 2.2 2.2 3.9v2h5v-2c0-2.7-3.3-4-6-4z"/>
+                                </svg>
+                                <h3>Detected ID Categories</h3>
+                            </div>
+                            <span class="total-badge">Total: <strong id="totalDetections">0</strong></span>
+                        </div>
+
+                        <div class="stats-body">
+                            <div class="stat-row">
+                                <span class="stat-dot dot-blue"></span>
+                                <span class="stat-name">Lecturer ID (Allowed)</span>
+                                <b class="stat-val" id="lecturerCount">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-purple"></span>
+                                <span class="stat-name">Badge ID (Allowed)</span>
+                                <b class="stat-val" id="badgeCount">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-red"></span>
+                                <span class="stat-name">Student ID (Denied)</span>
+                                <b class="stat-val" id="studentCount">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-green"></span>
+                                <span class="stat-name">Allowed Events</span>
+                                <b class="stat-val" id="allowedCount">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-pink"></span>
+                                <span class="stat-name">Alerts Triggered (Denied)</span>
+                                <b class="stat-val" id="alertsTriggered">0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-blue"></span>
+                                <span class="stat-name">Avg Latency (ms)</span>
+                                <b class="stat-val" id="avgLatencyMs">0.0</b>
+                            </div>
+                            <div class="stat-row">
+                                <span class="stat-dot dot-green"></span>
+                                <span class="stat-name">Effective Detection FPS</span>
+                                <b class="stat-val" id="detectionFps">0.0</b>
+                            </div>
+
+                            <div class="stats-note" id="accessAuthNote">
+                                <span class="note-check">✓</span>
+                                <span>Lecturer ID &amp; Badge ID grant access. Student ID alone denies access and triggers alert.</span>
+                            </div>
+
+                            <div class="decision-pill allowed-pill" id="accessDecisionBar">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                                    <path d="M12 2L4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3zm-1 14l-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6z"/>
+                                </svg>
+                                <span>Access decision: <strong id="accessDecisionText">ALLOWED</strong></span>
+                            </div>
+                        </div>
+                    </section>
+
+                </aside>
+
+            </div>
+
+            <!-- DETECTION HISTORY -->
+            <section class="panel history-panel" id="history">
+                <div class="panel-header maroon-header compact-header">
+                    <div class="panel-title">
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                            <path d="M3 3v5h5"/>
+                            <path d="M12 7v5l3 2"/>
+                        </svg>
+                        <h3>Detection History</h3>
+                    </div>
+                    <button id="downloadCsvButton" class="btn-csv" type="button">
+                        ⬇ Download CSV
+                    </button>
                 </div>
 
-                <div class="person">
-                    <span class="dot blue"></span>
-                    <span>Wheelchair Exemptions</span>
-                    <b id="wheelchairExemptions">0</b>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Category</th>
+                                <th>Confidence</th>
+                                <th>Source</th>
+                                <th>Decision</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyBody">
+                            <tr>
+                                <td colspan="5" class="empty-cell">No detection history available.</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
+            </section>
 
-                <div class="person">
-                    <span class="dot green"></span>
-                    <span>Avg Latency (ms)</span>
-                    <b id="avgLatencyMs">0.0</b>
-                </div>
+            <!-- BOTTOM 2-COLUMN INFO GRID: SYSTEM STATUS + ABOUT -->
+            <div class="bottom-grid">
 
-                <div class="person">
-                    <span class="dot green"></span>
-                    <span>Effective Detection FPS</span>
-                    <b id="detectionFps">0.0</b>
-                </div>
+                <!-- SYSTEM STATUS / SETTINGS -->
+                <section class="panel system-panel" id="settings">
+                    <div class="panel-header maroon-header compact-header">
+                        <div class="panel-title">
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                            </svg>
+                            <h3>System Status</h3>
+                        </div>
+                    </div>
 
-                <div class="authorization">
-                    Totals are computed directly from the database. Monitoring/alert aid only.
-                </div>
+                    <div class="system-grid">
+                        <div class="sys-item">
+                            <span class="sys-dot sys-ok" id="videoSysDot"></span>
+                            <span class="sys-label">Video Processing</span>
+                            <b class="sys-value" id="videoSystemStatus">Standby</b>
+                        </div>
+                        <div class="sys-item">
+                            <span class="sys-dot sys-ok" id="modelSysDot"></span>
+                            <span class="sys-label">YOLO Models</span>
+                            <b class="sys-value" id="modelHealthText">Checking...</b>
+                        </div>
+                        <div class="sys-item">
+                            <span class="sys-dot sys-ok" id="dbSysDot"></span>
+                            <span class="sys-label">Database</span>
+                            <b class="sys-value" id="dbHealthText">Connected</b>
+                        </div>
+                        <div class="sys-item">
+                            <span class="sys-dot sys-ok" id="sirenSysDot"></span>
+                            <span class="sys-label">Siren Alert</span>
+                            <b class="sys-value" id="sirenStateText">Standby</b>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ABOUT -->
+                <section class="panel about-panel" id="about">
+                    <div class="about-badge" aria-hidden="true">
+                        <svg viewBox="0 0 64 64" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M32 6L10 14V30C10 44.2 19.4 56.1 32 60C44.6 56.1 54 44.2 54 30V14L32 6Z" fill="#7c0c2d"/>
+                            <path d="M22 33l7 7 14-15" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <div class="about-copy">
+                        <h3>Smart Lift Guard</h3>
+                        <p>YOLO-based lift access control using Lecturer ID, Badge ID, and Student ID recognition with real-time alerts and CSV event logging.</p>
+                        <div class="about-tags">
+                            <span>Lecturer ID</span>
+                            <span>Badge ID</span>
+                            <span>Student ID</span>
+                        </div>
+                    </div>
+                </section>
 
             </div>
 
-        </section>
+        </main>
 
+        <!-- DECORATIVE BOTTOM-RIGHT WAVE + CAMERA SILHOUETTE -->
+        <div class="corner-art" aria-hidden="true">
+            <svg viewBox="0 0 560 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <!-- subtle skyline -->
+                <path d="M220 130V96h18v34h6V72h22v58h8V88h14v42h8V64h16v66h10V84h24v46h12V76h18v54h8V94h20v36h180V150H0" fill="rgba(218, 128, 155, 0.22)"/>
+                <!-- pink & burgundy ribbons -->
+                <path d="M120 150C240 120 350 96 560 112V150H120Z" fill="#f3a8bf" opacity="0.58"/>
+                <path d="M180 150C310 128 420 118 560 132V150H180Z" fill="#b42450" opacity="0.72"/>
+                <path d="M0 150C120 138 240 138 560 144V150H0Z" fill="#7a0b2c"/>
+                <!-- stylized CCTV camera -->
+                <g transform="translate(425, 16)">
+                    <path d="M74 68V104" stroke="#6f0a27" stroke-width="8" stroke-linecap="round"/>
+                    <path d="M56 102h36" stroke="#6f0a27" stroke-width="7" stroke-linecap="round"/>
+                    <rect x="78" y="42" width="38" height="22" rx="4" transform="rotate(-12 78 42)" fill="#7a0b2c"/>
+                    <path d="M12 24L86 6L96 42L24 56L12 24Z" fill="#b42450"/>
+                    <path d="M16 32L86 16L94 42L24 56L16 32Z" fill="#7a0b2c"/>
+                    <ellipse cx="18" cy="40" rx="8" ry="16" transform="rotate(-13 18 40)" fill="#3b0514"/>
+                    <circle cx="17" cy="40" r="6" fill="#1b0610" stroke="#e9a2b7" stroke-width="1.5"/>
+                    <circle cx="15.5" cy="38" r="1.8" fill="#ffffff" opacity="0.8"/>
+                </g>
+            </svg>
+        </div>
 
-        <!-- DETECTION HISTORY -->
-
-        <section class="card history" id="history">
-
-            <div class="section-title">
-                <h3>◷ Detection History</h3>
-                <button id="downloadCsvButton" type="button" style="padding: 6px 12px; cursor: pointer;">
-                    ⬇ Download CSV
-                </button>
-            </div>
-
-            <div class="table-container">
-
-                <table>
-
-                    <thead>
-                        <tr>
-                            <th>Timestamp</th>
-                            <th>Class</th>
-                            <th>Confidence</th>
-                            <th>Source</th>
-                            <th>Exempt</th>
-                            <th>Decision</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="historyBody">
-
-                        <tr>
-                            <td colspan="6">
-                                No detection history available.
-                            </td>
-                        </tr>
-
-                    </tbody>
-
-                </table>
-
-            </div>
-
-        </section>
-
-
-        <!-- SYSTEM STATUS -->
-
-        <section class="card system" id="settings">
-
-            <div class="section-title">
-                <h3>⌁ System Status</h3>
-            </div>
-
-            <div class="status">
-                <span>🟢</span>
-                Video Processing
-                <b id="videoSystemStatus">Standby</b>
-            </div>
-
-            <div class="status">
-                <span>🟢</span>
-                YOLO Models
-                <b id="modelHealthText">Checking...</b>
-            </div>
-
-            <div class="status">
-                <span>🟢</span>
-                Database
-                <b>Connected</b>
-            </div>
-
-            <div class="status">
-                <span>🟢</span>
-                Siren Alert
-                <b id="sirenStateText">Standby</b>
-            </div>
-
-        </section>
-
-
-        <!-- ABOUT -->
-
-        <section class="about" id="about">
-
-            <div class="shield">🛡️</div>
-
-            <div>
-                <h2>Smart Lift Guard</h2>
-                <p>Student-Only Mode<br>with Wheelchair Exemption</p>
-            </div>
-
-        </section>
-
-    </main>
-
+    </div>
 </div>
 
-
 <script src="script.js"></script>
-
 </body>
 </html>
