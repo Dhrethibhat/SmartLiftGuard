@@ -43,6 +43,8 @@ class StateSmoother:
         self._event_logger = event_logger
 
         self._history: Deque[bool] = deque(maxlen=self.m)
+        self._auth_history: Deque[bool] = deque(maxlen=self.m)
+        self._exempt_history: Deque[bool] = deque(maxlen=self.m)
         self.state: str = STATE_ALLOWED
         self._last_confirmed_block_at: Optional[float] = None
         self._last_logged_at: dict[str, float] = {}
@@ -71,19 +73,30 @@ class StateSmoother:
         denied_no_id = [p for p in no_id_persons if not has_authorized and not p.get("exempt", False)]
 
         has_denied = len(non_exempt_students) > 0 or len(denied_no_id) > 0
+        has_exempt = len(exempt_students) > 0 or len(exempt_no_id) > 0
         student_checked = detection_result.get("student_checked", True)
         previous_state = self.state
 
-        if has_authorized:
-            # Authorized Lecturer/Badge immediately grants entry (even with students!)
+        self._auth_history.append(has_authorized)
+        self._exempt_history.append(has_exempt)
+
+        confirmed_auth = has_authorized and sum(1 for flag in self._auth_history if flag) >= self.k
+        confirmed_exempt = has_exempt and sum(1 for flag in self._exempt_history if flag) >= self.k
+
+        if confirmed_auth:
+            # Confirmed Lecturer/Badge immediately grants entry (even with students!)
             self.state = STATE_ALLOWED
             self._history.clear()
             self._last_confirmed_block_at = None
         else:
-            if student_checked:
+            if student_checked and not has_authorized:
                 self._history.append(has_denied)
 
-            confirmed_block = has_denied and sum(1 for flag in self._history if flag) >= self.k
+            confirmed_block = (
+                has_denied
+                and not has_authorized
+                and sum(1 for flag in self._history if flag) >= self.k
+            )
             if confirmed_block:
                 self.state = STATE_NOT_ALLOWED
                 self._last_confirmed_block_at = now
@@ -104,23 +117,23 @@ class StateSmoother:
         if self.state == STATE_NOT_ALLOWED:
             siren_status = "SIREN"
             banner = BANNER_BLOCKED if non_exempt_students or (not denied_no_id) else BANNER_NO_ID
-        elif has_lecturer:
+        elif confirmed_auth and has_lecturer:
             siren_status = "NO SIREN"
             banner = BANNER_WITH_LECTURER if students else BANNER_LECTURER
-        elif has_badge:
+        elif confirmed_auth and has_badge:
             siren_status = "NO SIREN"
             banner = BANNER_WITH_BADGE if students else BANNER_BADGE
-        elif exempt_students or exempt_no_id:
+        elif confirmed_exempt:
             siren_status = "NO SIREN"
             banner = BANNER_WHEELCHAIR
         else:
             siren_status = "NO SIREN"
             banner = BANNER_OPEN
 
-        # Log cooldown-gated events
+        # Log cooldown-gated events (only after K-of-M confirmation!)
         logged_events: list[dict[str, Any]] = []
 
-        if has_lecturer:
+        if confirmed_auth and has_lecturer:
             top = max(lecturers, key=lambda d: d.get("confidence", 0.0))
             ev = self._maybe_log_event(
                 key="lecturer_id",
@@ -136,7 +149,7 @@ class StateSmoother:
             if ev:
                 logged_events.append(ev)
 
-        elif has_badge:
+        elif confirmed_auth and has_badge:
             top = max(badges, key=lambda d: d.get("confidence", 0.0))
             ev = self._maybe_log_event(
                 key="badge_id",
@@ -152,7 +165,7 @@ class StateSmoother:
             if ev:
                 logged_events.append(ev)
 
-        if has_authorized and accompanied:
+        if confirmed_auth and accompanied:
             top = max(accompanied, key=lambda d: d.get("confidence", 0.0))
             ev = self._maybe_log_event(
                 key="student_accompanied",
@@ -197,7 +210,7 @@ class StateSmoother:
             )
             if ev:
                 logged_events.append(ev)
-        elif self.state == STATE_ALLOWED and exempt_students:
+        elif self.state == STATE_ALLOWED and confirmed_exempt and exempt_students:
             top = max(exempt_students, key=lambda d: d.get("confidence", 0.0))
             ev = self._maybe_log_event(
                 key="student_exempt",
@@ -212,7 +225,7 @@ class StateSmoother:
             )
             if ev:
                 logged_events.append(ev)
-        elif self.state == STATE_ALLOWED and exempt_no_id:
+        elif self.state == STATE_ALLOWED and confirmed_exempt and exempt_no_id:
             top = max(exempt_no_id, key=lambda d: d.get("confidence", 0.0))
             ev = self._maybe_log_event(
                 key="no_id_exempt",

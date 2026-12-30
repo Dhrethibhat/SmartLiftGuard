@@ -1,0 +1,10 @@
+# YOLO dataset config for SmartLiftGuard combined ID detector
+# Do NOT include an 'unlabeled' class!
+path: dataset
+train: images/train
+val: images/val
+
+names:
+  0: student_id
+  1: lecturer_id
+  2: badge_id

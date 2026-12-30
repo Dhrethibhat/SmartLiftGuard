@@ -15,6 +15,11 @@ OUTPUT_DIR: str = os.path.join(BASE_DIR, "processed_videos")
 class ModelConfig:
     """Model paths, accepted classes, confidence thresholds, and performance settings."""
 
+    # Optional single combined YOLOv8n model (classes: student_id, lecturer_id, badge_id).
+    # When set and the file exists in backend/models/, it replaces lecturer_id.pt,
+    # badge.pt, and student_id.pt automatically for higher accuracy and much higher FPS.
+    combined_id_model: str = os.environ.get("SLG_COMBINED_ID_MODEL", "")
+
     lecturer_model: str = os.environ.get("SLG_LECTURER_MODEL", "lecturer_id.pt")
     badge_model: str = os.environ.get("SLG_BADGE_MODEL", "badge.pt")
     student_id_model: str = os.environ.get("SLG_STUDENT_ID_MODEL", "student_id.pt")
@@ -31,13 +36,24 @@ class ModelConfig:
     lecturer_conf: float = float(os.environ.get("SLG_LECTURER_CONF", "0.70"))
     badge_conf: float = float(os.environ.get("SLG_BADGE_CONF", "0.70"))
     student_id_conf: float = float(os.environ.get("SLG_STUDENT_ID_CONF", "0.45"))
-    wheelchair_conf: float = float(os.environ.get("SLG_WHEELCHAIR_CONF", "0.50"))
+    wheelchair_conf: float = float(os.environ.get("SLG_WHEELCHAIR_CONF", "0.75"))
     person_conf: float = float(os.environ.get("SLG_PERSON_CONF", "0.50"))
 
     # Verify lecturer_id boxes by red/maroon vs blue lanyard/card color
     # (prevents single-class lecturer_id.pt from allowing red/maroon student IDs).
     enable_id_color_check: bool = (
         os.environ.get("SLG_ENABLE_ID_COLOR_CHECK", "true").lower() == "true"
+    )
+
+    # Strap-geometry lanyard detector inside each detected person's chest ROI.
+    # Used when id_combined_model is not loaded (fixes broken legacy student_id.pt).
+    enable_lanyard_fallback: bool = (
+        os.environ.get("SLG_ENABLE_LANYARD_FALLBACK", "true").lower() == "true"
+    )
+    # Disabled by default when fallback is active because the legacy student_id.pt
+    # (yolo26s, 19.4 MB) collapses to 'unlabeled' and cuts FPS to ~0.2 FPS.
+    run_legacy_student_model: bool = (
+        os.environ.get("SLG_RUN_LEGACY_STUDENT_MODEL", "false").lower() == "true"
     )
 
     # Accepted class names (lowercase). Excludes 'unlabeled' and non-wheelchair mobility classes.

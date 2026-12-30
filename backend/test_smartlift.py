@@ -1,4 +1,4 @@
-"""Unit tests for ID-based SmartLiftGuard (lecturer ID, badge ID, student ID, wheelchair)."""
+"""Unit tests for ID-based SmartLiftGuard (lecturer ID, badge ID, student ID, wheelchair, no ID)."""
 
 import os
 import tempfile
@@ -51,25 +51,38 @@ class FakeClock:
 
 
 class TestIdBasedAccessControl(unittest.TestCase):
-    """Verify lecturer, badge, student, accompanied, wheelchair, flicker, and smoothing rules."""
+    """Verify lecturer, badge, student, accompanied, wheelchair, no-ID, and smoothing rules."""
 
-    def test_case1_lecturer_alone_allowed_no_siren(self) -> None:
+    def test_case1_lecturer_requires_confirmation_and_allows_no_siren(self) -> None:
         clock = FakeClock()
         logged = []
         smoother = StateSmoother(k=2, m=4, hold_seconds=2.0, cooldown_seconds=5.0, time_fn=clock, event_logger=lambda **kw: logged.append(kw))
         res = {"lecturers": [_lecturer()], "badges": [], "students": [], "wheelchairs": []}
-        out = smoother.update(res, source="live")
-        self.assertEqual(out["state"], "ALLOWED")
-        self.assertEqual(out["siren_status"], "NO SIREN")
-        self.assertEqual(out["banner"], "ACCESS ALLOWED - LECTURER ID")
+
+        # Single-frame lecturer hit does NOT log immediately (blocks 1-frame false positives)
+        out1 = smoother.update(res, source="live")
+        self.assertEqual(out1["state"], "ALLOWED")
+        self.assertEqual(len(logged), 0)
+
+        # Second confirmed frame logs lecturer_id and displays banner
+        clock.advance(0.2)
+        out2 = smoother.update(res, source="live")
+        self.assertEqual(out2["state"], "ALLOWED")
+        self.assertEqual(out2["siren_status"], "NO SIREN")
+        self.assertEqual(out2["banner"], "ACCESS ALLOWED - LECTURER ID")
         self.assertEqual(len(logged), 1)
         self.assertEqual(logged[0]["detected_class"], "lecturer_id")
 
-    def test_badge_alone_allowed_no_siren(self) -> None:
+    def test_badge_requires_confirmation_and_allows_no_siren(self) -> None:
         clock = FakeClock()
         logged = []
         smoother = StateSmoother(k=2, m=4, hold_seconds=2.0, cooldown_seconds=5.0, time_fn=clock, event_logger=lambda **kw: logged.append(kw))
         res = {"lecturers": [], "badges": [_badge()], "students": [], "wheelchairs": []}
+
+        smoother.update(res, source="live")
+        self.assertEqual(len(logged), 0)
+
+        clock.advance(0.2)
         out = smoother.update(res, source="live")
         self.assertEqual(out["state"], "ALLOWED")
         self.assertEqual(out["siren_status"], "NO SIREN")
@@ -96,7 +109,7 @@ class TestIdBasedAccessControl(unittest.TestCase):
         self.assertEqual(logged[0]["detected_class"], "student_id")
         self.assertEqual(logged[0]["access_decision"], "NOT ALLOWED")
 
-    def test_case3_student_with_lecturer_allowed_immediately(self) -> None:
+    def test_case3_student_with_lecturer_allowed_after_confirmation(self) -> None:
         clock = FakeClock()
         logged = []
         smoother = StateSmoother(k=2, m=4, hold_seconds=2.0, cooldown_seconds=5.0, time_fn=clock, event_logger=lambda **kw: logged.append(kw))
@@ -108,7 +121,9 @@ class TestIdBasedAccessControl(unittest.TestCase):
         clock.advance(0.2)
         self.assertEqual(smoother.update(solo)["state"], "NOT ALLOWED")
 
-        # Lecturer arrives with student -> ALLOWED immediately (no hold wait)
+        # Single-frame lecturer flicker holds state; 2nd confirmed frame switches to ALLOWED immediately
+        clock.advance(0.2)
+        smoother.update(with_lec)
         clock.advance(0.2)
         out = smoother.update(with_lec)
         self.assertEqual(out["state"], "ALLOWED")
@@ -118,15 +133,17 @@ class TestIdBasedAccessControl(unittest.TestCase):
         self.assertIn("lecturer_id", classes)
         self.assertIn("student_accompanied", classes)
 
-    def test_student_with_badge_allowed(self) -> None:
+    def test_student_with_badge_allowed_after_confirmation(self) -> None:
         clock = FakeClock()
         smoother = StateSmoother(k=2, m=4, hold_seconds=2.0, cooldown_seconds=5.0, time_fn=clock, event_logger=None)
         res = {"lecturers": [], "badges": [_badge()], "students": [_student(accompanied=True)], "wheelchairs": []}
+        smoother.update(res)
+        clock.advance(0.2)
         out = smoother.update(res)
         self.assertEqual(out["state"], "ALLOWED")
         self.assertEqual(out["banner"], "ACCESS ALLOWED - STUDENT WITH BADGE")
 
-    def test_student_on_wheelchair_exempt_allowed(self) -> None:
+    def test_student_on_wheelchair_exempt_requires_confirmation(self) -> None:
         wc_box = [100, 220, 240, 380]
         st_box = [110, 120, 230, 320]
         self.assertGreaterEqual(student_wheelchair_overlap(st_box, wc_box, expand_up=0.6), 0.3)
@@ -136,6 +153,13 @@ class TestIdBasedAccessControl(unittest.TestCase):
         logged = []
         smoother = StateSmoother(k=2, m=4, hold_seconds=2.0, cooldown_seconds=5.0, time_fn=clock, event_logger=lambda **kw: logged.append(kw))
         res = {"lecturers": [], "badges": [], "students": [_student(box=st_box, exempt=True)], "wheelchairs": [_wheelchair(box=wc_box)]}
+
+        # 1st frame: not logged yet (blocks 1-frame chair false positives)
+        smoother.update(res)
+        self.assertEqual(len(logged), 0)
+
+        # 2nd confirmed frame: ALLOWED - WHEELCHAIR USER, logged with exempt=1
+        clock.advance(0.2)
         out = smoother.update(res)
         self.assertEqual(out["state"], "ALLOWED")
         self.assertEqual(out["siren_status"], "NO SIREN")
@@ -219,22 +243,45 @@ class TestIdBasedAccessControl(unittest.TestCase):
                 return [_student()]
             return []
 
-        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=False):
-            with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict_lec):
-                with patch.object(det_mod, "_classify_id_box_color", return_value="blue"):
-                    out = det_mod.detect_frame(frame, frame_index=0)
+        with patch.object(det_mod, "MODEL_CONFIG", det_mod.MODEL_CONFIG.__class__(run_legacy_student_model=True)):
+            with patch.dict(det_mod.models, {"person": MagicMock()}, clear=True):
+                with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict_lec):
+                    with patch.object(det_mod, "_classify_id_box_color", return_value="blue"):
+                        out = det_mod.detect_frame(frame, frame_index=0)
 
         self.assertNotIn("badge", called)
         self.assertNotIn("wheelchair", called)
         self.assertEqual(out["accompanied_count"], 1)
         self.assertEqual(out["non_exempt_count"], 0)
 
+    def test_combined_id_model_fast_path(self) -> None:
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        called = []
+
+        def fake_predict(model_key, frame, conf, accepted_classes, imgsz, max_area_ratio=None):
+            called.append(model_key)
+            if model_key == "person":
+                return [{"model": "person", "class_name": "person", "confidence": 0.92, "box": [100, 80, 320, 420]}]
+            if model_key == "id_combined":
+                return [
+                    {"model": "id_combined", "class_name": "student_id", "confidence": 0.88, "box": [180, 140, 260, 260]},
+                ]
+            return []
+
+        with patch.dict(det_mod.models, {"person": MagicMock(), "id_combined": MagicMock()}, clear=True):
+            with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict):
+                out = det_mod.detect_frame(frame, frame_index=0)
+
+        self.assertEqual(called, ["person", "id_combined", "wheelchair"])
+        self.assertEqual(out["student_count"], 1)
+        self.assertEqual(out["non_exempt_count"], 1)
+        self.assertTrue(out["has_non_exempt_student"])
+
     def test_oversized_false_positive_box_filtered(self) -> None:
         frame = np.zeros((480, 640, 3), dtype=np.uint8)
         fake_box = MagicMock()
         fake_box.cls = [0]
         fake_box.conf = [0.62]
-        # Covers 75% of the frame -> should be rejected by max_area_ratio=0.45
         fake_box.xyxy = [np.array([0, 0, 560, 410], dtype=float)]
         fake_result = MagicMock()
         fake_result.boxes = [fake_box]
@@ -285,13 +332,17 @@ class TestIdBasedAccessControl(unittest.TestCase):
         self.assertEqual(logged[0]["detected_class"], "no_id")
         self.assertEqual(logged[0]["access_decision"], "NOT ALLOWED")
 
-    def test_person_no_id_on_wheelchair_allowed_exempt(self) -> None:
+    def test_person_no_id_on_wheelchair_allowed_exempt_after_confirmation(self) -> None:
         clock = FakeClock()
         logged = []
         smoother = StateSmoother(k=2, m=4, hold_seconds=2.0, cooldown_seconds=5.0, time_fn=clock, event_logger=lambda **kw: logged.append(kw))
         person_wc = {"model": "person", "class_name": "person", "confidence": 0.88, "box": [110, 120, 230, 320], "exempt": True}
         res = {"lecturers": [], "badges": [], "students": [], "no_id_persons": [person_wc], "wheelchairs": [_wheelchair()]}
 
+        smoother.update(res, source="live")
+        self.assertEqual(len(logged), 0)
+
+        clock.advance(0.2)
         out = smoother.update(res, source="live")
         self.assertEqual(out["state"], "ALLOWED")
         self.assertEqual(out["siren_status"], "NO SIREN")
@@ -304,12 +355,11 @@ class TestIdBasedAccessControl(unittest.TestCase):
         frame = np.zeros((480, 640, 3), dtype=np.uint8)
         called = []
 
-        # Empty frame (no person) stops immediately after person check
         def fake_predict_no_person(model_key, frame, conf, accepted_classes, imgsz, max_area_ratio=None):
             called.append(model_key)
             return []
 
-        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=False):
+        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=True):
             with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict_no_person):
                 out_empty = det_mod.detect_frame(frame, frame_index=0)
 
@@ -317,7 +367,6 @@ class TestIdBasedAccessControl(unittest.TestCase):
         self.assertEqual(out_empty["no_id_count"], 0)
         self.assertFalse(out_empty["has_non_exempt_student"])
 
-        # Person present with no ID triggers no_id + wheelchair check
         called.clear()
 
         def fake_predict_person_only(model_key, frame, conf, accepted_classes, imgsz, max_area_ratio=None):
@@ -326,7 +375,7 @@ class TestIdBasedAccessControl(unittest.TestCase):
                 return [{"model": "person", "class_name": "person", "confidence": 0.89, "box": [100, 80, 250, 380]}]
             return []
 
-        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=False):
+        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=True):
             with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict_person_only):
                 out = det_mod.detect_frame(frame, frame_index=0)
 
@@ -335,7 +384,6 @@ class TestIdBasedAccessControl(unittest.TestCase):
         self.assertEqual(out["no_id_count"], 1)
         self.assertTrue(out["has_non_exempt_student"])
 
-        # When lecturer IS detected, no_id is 0 and wheelchair is skipped
         called.clear()
 
         def fake_predict_lec(model_key, frame, conf, accepted_classes, imgsz, max_area_ratio=None):
@@ -346,7 +394,7 @@ class TestIdBasedAccessControl(unittest.TestCase):
                 return [_lecturer()]
             return []
 
-        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=False):
+        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=True):
             with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict_lec):
                 with patch.object(det_mod, "_classify_id_box_color", return_value="blue"):
                     out2 = det_mod.detect_frame(frame, frame_index=0)
@@ -356,7 +404,6 @@ class TestIdBasedAccessControl(unittest.TestCase):
 
     def test_red_lanyard_misdetected_as_lecturer_is_reclassified_as_student(self) -> None:
         frame = np.full((480, 640, 3), 200, dtype=np.uint8)
-        # Draw a red/maroon lanyard inside the predicted box (BGR: low B, low G, high R)
         frame[100:260, 240:265] = (30, 30, 200)
 
         def fake_predict(model_key, frame, conf, accepted_classes, imgsz, max_area_ratio=None):
@@ -366,7 +413,7 @@ class TestIdBasedAccessControl(unittest.TestCase):
                 return [_lecturer(box=(200, 120, 310, 320), conf=0.60)]
             return []
 
-        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=False):
+        with patch.dict(det_mod.models, {"person": MagicMock()}, clear=True):
             with patch.object(det_mod, "_predict_boxes", side_effect=fake_predict):
                 out = det_mod.detect_frame(frame, frame_index=0)
 
@@ -374,6 +421,28 @@ class TestIdBasedAccessControl(unittest.TestCase):
         self.assertEqual(out["student_count"], 1)
         self.assertEqual(out["non_exempt_count"], 1)
         self.assertTrue(out["has_non_exempt_student"])
+
+    def test_chest_lanyard_detector_red_blue_and_rejects_solid_blue_shirt(self) -> None:
+        # 1. White shirt with narrow vertical red lanyard straps -> student_id
+        img_red = np.full((400, 300, 3), 235, dtype=np.uint8)
+        img_red[150:320, 120:132] = (30, 30, 210)
+        img_red[150:320, 168:180] = (30, 30, 210)
+        hit_red = det_mod._detect_chest_lanyard(img_red, [40, 20, 260, 380])
+        self.assertIsNotNone(hit_red)
+        self.assertEqual(hit_red["model"], "student_id")
+
+        # 2. White shirt with narrow vertical bright-blue lanyard straps -> lecturer_id
+        img_blue = np.full((400, 300, 3), 235, dtype=np.uint8)
+        img_blue[150:320, 120:132] = (230, 110, 20)
+        img_blue[150:320, 168:180] = (230, 110, 20)
+        hit_blue = det_mod._detect_chest_lanyard(img_blue, [40, 20, 260, 380])
+        self.assertIsNotNone(hit_blue)
+        self.assertEqual(hit_blue["model"], "lecturer_id")
+
+        # 3. Solid bright-blue shirt with NO straps -> MUST return None (never grant access!)
+        img_shirt = np.full((400, 300, 3), (230, 110, 20), dtype=np.uint8)
+        hit_shirt = det_mod._detect_chest_lanyard(img_shirt, [40, 20, 260, 380])
+        self.assertIsNone(hit_shirt)
 
 
 if __name__ == "__main__":
